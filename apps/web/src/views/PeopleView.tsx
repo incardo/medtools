@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { makeRoster, type AcademicYear, type Enrollment, type Year } from '@medtools/engine';
 import { YEAR_LABEL, academicYearFor, engineInput, newId } from '../store';
-import { type ViewProps } from '../format';
+import { todayISO, type ViewProps } from '../format';
 
 function nextYearId(id: string): string {
   const s = Number(id.slice(0, 4)) + 1;
@@ -11,7 +11,9 @@ function nextYearId(id: string): string {
 export function PeopleView({ data, setData, month }: ViewProps) {
   const ay = academicYearFor(data, month);
   const firstDay = `${month}-01`;
-  const [refDate, setRefDate] = useState(firstDay);
+  // Di default la composizione di oggi, se oggi cade nell'anno di specializzazione del mese scelto.
+  const today = todayISO();
+  const [refDate, setRefDate] = useState(today >= ay.start && today <= ay.end ? today : firstDay);
   const roster = useMemo(() => makeRoster(engineInput(data, month)), [data, month]);
   const composition = roster.activeOn(refDate < ay.start || refDate > ay.end ? firstDay : refDate);
 
