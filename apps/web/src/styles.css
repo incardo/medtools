@@ -1337,3 +1337,24 @@ button.link.danger-link {
   padding: 3px 10px;
   font-size: var(--fs-sm);
 }
+
+/* Persone: più periodi di attività per persona */
+.people td.periods {
+  vertical-align: top;
+}
+.period-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.period-row + .period-row {
+  margin-top: 2px;
+}
+.people td.periods > button.link {
+  font-size: var(--fs-sm);
+}
+.period-err {
+  color: var(--err);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}

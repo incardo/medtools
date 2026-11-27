@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { MAX_WEEKENDS, daysOfMonth, demandForMonth, makeRoster, monthsOfAcademicYear, type Person, type Year } from '@medtools/engine';
+import { MAX_WEEKENDS, daysOfMonth, demandForMonth, makeRoster, monthsOfAcademicYear, type Enrollment, type Person, type Year } from '@medtools/engine';
 import { YEAR_LABEL, academicYearFor, engineInput } from '../store';
 import { monthLabel, shortDate, type ViewProps } from '../format';
 import { groupEnds, headerRows } from '../calendarHeaders';
@@ -77,11 +77,13 @@ export function OverviewView({ data, month }: ViewProps) {
     return Math.max(0, ...ABSENCE_COLS.flatMap((col) => ids.map((id) => summaryValue(sums[id], col))));
   }, [groups, sums]);
 
-  // Periodo di attività nell'anno di specializzazione (un'iscrizione per persona e anno).
-  const periods = useMemo(
-    () => new Map(data.enrollments.filter((e) => e.academicYear === ay.id).map((e) => [e.personId, e])),
-    [data.enrollments, ay.id],
-  );
+  // Periodi di attività nell'anno di specializzazione (più di uno se la persona esce e rientra).
+  const periods = useMemo(() => {
+    const m = new Map<string, Enrollment[]>();
+    for (const e of data.enrollments) if (e.academicYear === ay.id) m.set(e.personId, [...(m.get(e.personId) ?? []), e]);
+    for (const list of m.values()) list.sort((a, b) => a.activeFrom.localeCompare(b.activeFrom));
+    return m;
+  }, [data.enrollments, ay.id]);
 
   const cls = (col: number, extra = '') =>`num${ENDS.has(col) ? ' gend' : ''}${extra}`;
 
@@ -168,8 +170,16 @@ export function OverviewView({ data, month }: ViewProps) {
                 {people.map((p) => (
                   <tr key={p.id}>
                     <th className="sticky name">{p.name}</th>
-                    <td className="period muted">{periods.has(p.id) ? shortDate(periods.get(p.id)!.activeFrom) : ''}</td>
-                    <td className="period muted gend">{periods.get(p.id)?.activeTo ? shortDate(periods.get(p.id)!.activeTo!) : '–'}</td>
+                    <td className="period muted">
+                      {(periods.get(p.id) ?? []).map((e) => (
+                        <div key={e.activeFrom}>{shortDate(e.activeFrom)}</div>
+                      ))}
+                    </td>
+                    <td className="period muted gend">
+                      {(periods.get(p.id) ?? []).map((e) => (
+                        <div key={e.activeFrom}>{e.activeTo ? shortDate(e.activeTo) : '–'}</div>
+                      ))}
+                    </td>
                     {SUMMARY_COLS.map((col, i) => {
                       const v = summaryValue(sums[p.id], col);
                       const s = stats.get(col);

@@ -36,6 +36,7 @@ Le persone sono un'**anagrafica unica**, non una lista fissa per anno. Ogni pers
 
 - un **anno di corso** (III, IV, V) che dipende dall'anno di specializzazione in corso (vedi sezione 3);
 - un periodo di **attività** (`attivo dal` / `attivo fino al`), così si può aggiungere qualcuno a metà anno o farlo uscire prima, senza toccare i mesi già chiusi. **[detto]** (flessibilità) / **[assunzione]** (forma con date)
+- anche **più periodi** nello stesso anno, per chi esce e rientra (27/11/2026) **[detto]**: una riga per persona nella scheda Persone, con "+ periodo" per il rientro e un avviso se due periodi si sovrappongono. Ogni periodo è un'iscrizione (`Enrollment`); l'anno di corso vale per tutti i periodi dell'anno.
 - l'eventuale interesse a coprire **Bambi** (turno facoltativo, vedi sezione 4);
 - l'eventuale esclusione dall'**OBI** (`noObi`, casella "No OBI" nella scheda Persone): il motore non le assegna turni di OBI; a mano resta possibile, con un avviso. **[detto]** (10/10/2026)
 

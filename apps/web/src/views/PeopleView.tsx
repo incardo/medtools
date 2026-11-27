@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { makeRoster, type AcademicYear, type Enrollment, type Year } from '@medtools/engine';
+import { addDays, makeRoster, type AcademicYear, type Enrollment, type Year } from '@medtools/engine';
 import { YEAR_LABEL, academicYearFor, engineInput, newId } from '../store';
 import { todayISO, type ViewProps } from '../format';
 
@@ -30,6 +30,50 @@ export function PeopleView({ data, setData, month }: ViewProps) {
   const same = (a: Enrollment, b: Enrollment) => a.personId === b.personId && a.academicYear === b.academicYear && a.activeFrom === b.activeFrom;
   const updateEnrollment = (e: Enrollment, patch: Partial<Enrollment>) =>
     setData((d) => ({ ...d, enrollments: d.enrollments.map((x) => (same(x, e) ? { ...x, ...patch } : x)) }));
+
+  // Una riga per persona, con tutti i suoi periodi di attività nell'anno (uscite e rientri).
+  const personRows = useMemo(() => {
+    const byPerson = new Map<string, Enrollment[]>();
+    for (const e of enrolledThisYear) byPerson.set(e.personId, [...(byPerson.get(e.personId) ?? []), e]);
+    return [...byPerson]
+      .flatMap(([id, periods]) => {
+        const person = data.people.find((x) => x.id === id);
+        if (!person) return [];
+        periods.sort((a, b) => a.activeFrom.localeCompare(b.activeFrom));
+        return [{ person, periods, year: periods[periods.length - 1].year }];
+      })
+      .sort((a, b) => b.year - a.year || a.person.name.localeCompare(b.person.name));
+  }, [enrolledThisYear, data.people]);
+
+  /** L'anno di corso vale per tutti i periodi della persona in quell'anno. */
+  const setYearOf = (personId: string, y: Year) =>
+    setData((d) => ({
+      ...d,
+      enrollments: d.enrollments.map((x) => (x.personId === personId && x.academicYear === ay.id ? { ...x, year: y } : x)),
+    }));
+
+  const setFromOf = (e: Enrollment, activeFrom: string) => {
+    if (enrolledThisYear.some((x) => x.personId === e.personId && x.activeFrom === activeFrom && !same(x, e))) {
+      alert('Esiste già un periodo che inizia in quel giorno.');
+      return;
+    }
+    updateEnrollment(e, { activeFrom });
+  };
+
+  /** Nuovo periodo dopo l'ultimo: se l'ultimo non ha una fine, la si chiede prima. */
+  const addPeriod = (personId: string, y: Year, periods: Enrollment[]) => {
+    const last = periods[periods.length - 1];
+    if (!last.activeTo) {
+      alert('Prima indica fino a quando è attivo il periodo attuale (data di uscita), poi aggiungi il rientro.');
+      return;
+    }
+    const start = addDays(last.activeTo, 1);
+    if (start > ay.end) {
+      alert('Il periodo attuale arriva già a fine anno.');
+      return;
+    }
+    setData((d) => ({ ...d, enrollments: [...d.enrollments, { personId, academicYear: ay.id, year: y, activeFrom: start }] }));
+  };
 
   const addPerson = () => {
     if (!name.trim()) return;
@@ -105,89 +149,108 @@ export function PeopleView({ data, setData, month }: ViewProps) {
             <tr>
               <th>Nome</th>
               <th>Anno</th>
-              <th>Attivo dal</th>
-              <th>Attivo fino al</th>
+              <th title="Uno o più periodi: dal giorno → fino al giorno (incluso)">Periodi di attività</th>
               <th>Bambi</th>
               <th title="Eccezione personale: il motore non le assegna turni di OBI">No OBI</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {[...enrolledThisYear]
-              .sort((a, b) => b.year - a.year || nameOf(a.personId).localeCompare(nameOf(b.personId)))
-              .map((e, i, all) => {
-                const p = data.people.find((x) => x.id === e.personId);
-                if (!p) return null;
-                // Riga del colore dell'anno di corso, con una linea più spessa quando cambia l'anno.
-                const sep = i > 0 && all[i - 1].year !== e.year ? ' sep' : '';
-                return (
-                  <tr key={`${e.personId}-${data.enrollments.indexOf(e)}`} className={`y${e.year}${sep}`}>
-                    <td>
-                      <input
-                        value={p.name}
-                        onChange={(ev) =>
-                          setData((d) => ({ ...d, people: d.people.map((x) => (x.id === p.id ? { ...x, name: ev.target.value } : x)) }))
-                        }
-                      />
-                    </td>
-                    <td>
-                      <select value={e.year} onChange={(ev) => updateEnrollment(e, { year: Number(ev.target.value) as Year })}>
-                        {([3, 4, 5] as const).map((y) => (
-                          <option key={y} value={y}>
-                            {YEAR_LABEL[y]}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <input type="date" value={e.activeFrom} onChange={(ev) => updateEnrollment(e, { activeFrom: ev.target.value })} />
-                    </td>
-                    <td>
-                      <input
-                        type="date"
-                        value={e.activeTo ?? ''}
-                        onChange={(ev) => updateEnrollment(e, { activeTo: ev.target.value || undefined })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={p.bambiInterest}
-                        onChange={(ev) =>
-                          setData((d) => ({
-                            ...d,
-                            people: d.people.map((x) => (x.id === p.id ? { ...x, bambiInterest: ev.target.checked } : x)),
-                          }))
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="checkbox"
-                        title="Eccezione personale: il motore non le assegna turni di OBI"
-                        checked={!!p.noObi}
-                        onChange={(ev) =>
-                          setData((d) => ({
-                            ...d,
-                            people: d.people.map((x) => (x.id === p.id ? { ...x, noObi: ev.target.checked || undefined } : x)),
-                          }))
-                        }
-                      />
-                    </td>
-                    <td className="actions">
-                      <button
-                        className="danger"
-                        onClick={() => {
-                          if (confirm(`Togliere ${p.name} dall'anno ${ay.id}? I turni già assegnati restano nel calendario.`))
-                            setData((d) => ({ ...d, enrollments: d.enrollments.filter((x) => !same(x, e)) }));
-                        }}
-                      >
-                        Togli
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+            {personRows.map(({ person: p, periods, year: y }, i) => {
+              // Riga del colore dell'anno di corso, con una linea più spessa quando cambia l'anno.
+              const sep = i > 0 && personRows[i - 1].year !== y ? ' sep' : '';
+              const overlap = periods.some((e, j) => j > 0 && (!periods[j - 1].activeTo || e.activeFrom <= periods[j - 1].activeTo!));
+              return (
+                <tr key={p.id} className={`y${y}${sep}`}>
+                  <td>
+                    <input
+                      value={p.name}
+                      onChange={(ev) =>
+                        setData((d) => ({ ...d, people: d.people.map((x) => (x.id === p.id ? { ...x, name: ev.target.value } : x)) }))
+                      }
+                    />
+                  </td>
+                  <td>
+                    <select value={y} onChange={(ev) => setYearOf(p.id, Number(ev.target.value) as Year)}>
+                      {([3, 4, 5] as const).map((yy) => (
+                        <option key={yy} value={yy}>
+                          {YEAR_LABEL[yy]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="periods">
+                    {periods.map((e) => (
+                      <div key={e.activeFrom} className="period-row">
+                        <input
+                          type="date"
+                          aria-label="Attivo dal"
+                          value={e.activeFrom}
+                          onChange={(ev) => ev.target.value && setFromOf(e, ev.target.value)}
+                        />
+                        <span className="muted">→</span>
+                        <input
+                          type="date"
+                          aria-label="Attivo fino al"
+                          title="Ultimo giorno incluso; vuoto = fino a fine anno"
+                          value={e.activeTo ?? ''}
+                          onChange={(ev) => updateEnrollment(e, { activeTo: ev.target.value || undefined })}
+                        />
+                        {periods.length > 1 && (
+                          <button
+                            className="link danger-link"
+                            title="Togli questo periodo"
+                            onClick={() => setData((d) => ({ ...d, enrollments: d.enrollments.filter((x) => !same(x, e)) }))}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button className="link" onClick={() => addPeriod(p.id, y, periods)} title="Rientro dopo un'uscita: nuovo periodo di attività">
+                      + periodo
+                    </button>
+                    {overlap && <div className="period-err">Periodi sovrapposti: correggi le date.</div>}
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={p.bambiInterest}
+                      onChange={(ev) =>
+                        setData((d) => ({
+                          ...d,
+                          people: d.people.map((x) => (x.id === p.id ? { ...x, bambiInterest: ev.target.checked } : x)),
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      title="Eccezione personale: il motore non le assegna turni di OBI"
+                      checked={!!p.noObi}
+                      onChange={(ev) =>
+                        setData((d) => ({
+                          ...d,
+                          people: d.people.map((x) => (x.id === p.id ? { ...x, noObi: ev.target.checked || undefined } : x)),
+                        }))
+                      }
+                    />
+                  </td>
+                  <td className="actions">
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        if (confirm(`Togliere ${p.name} dall'anno ${ay.id}? I turni già assegnati restano nel calendario.`))
+                          setData((d) => ({ ...d, enrollments: d.enrollments.filter((x) => !(x.personId === p.id && x.academicYear === ay.id)) }));
+                      }}
+                    >
+                      Togli
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -215,7 +278,8 @@ export function PeopleView({ data, setData, month }: ViewProps) {
         </button>
       </div>
       <p className="hint">
-        Per far uscire qualcuno basta compilare "attivo fino al". Chi entra a metà anno parte con il conteggio da zero.
+        Per far uscire qualcuno compila la data di fine del periodo (ultimo giorno incluso). Se poi rientra nello stesso anno premi
+        "+ periodo" e correggi la data di rientro: una persona può avere più periodi. Chi entra a metà anno parte con il conteggio da zero.
       </p>
 
       {others.length > 0 && (
