@@ -37,6 +37,29 @@ export interface AppData {
   lockedMonths?: Record<string, true>;
   /** Chi ha generato i turni e quando: chiave `${month}|${ms}`, mostrato nella scheda Parametri. */
   generations?: Record<string, { name: string; at: number }>;
+  /** Segnalazioni (errori e suggerimenti per lo strumento), visibili a tutti: chiave = id. */
+  feedback?: Record<string, Feedback>;
+  /** "+1 anche io" sulle segnalazioni: chiave `${feedbackId}|${nome in minuscolo}`, record separati per non sovrascriversi. */
+  feedbackVotes?: Record<string, true>;
+}
+
+export type FeedbackKind = 'bug' | 'idea';
+/** open = da fare; done = implementata (tick); wontfix = non si fa, con il motivo in `reply`. Solo l'admin cambia lo stato. */
+export type FeedbackStatus = 'open' | 'done' | 'wontfix';
+
+export interface Feedback {
+  id: string;
+  kind: FeedbackKind;
+  /** Scheda o parte dell'app a cui si riferisce. */
+  area: string;
+  text: string;
+  author: string;
+  at: number;
+  editedAt?: number;
+  status: FeedbackStatus;
+  /** Nota di chi gestisce lo strumento (cosa è stato fatto o perché non si fa). Solo admin. */
+  reply?: string;
+  closedAt?: number;
 }
 
 export const YEAR_LABEL: Record<Year, string> = { 3: 'III', 4: 'IV', 5: 'V' };

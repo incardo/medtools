@@ -6,6 +6,8 @@
  * Senza la password admin non si possono scrivere turni suggeriti (rigenerare il calendario) né assenze
  * di un mese dopo la scadenza, né bloccare/sbloccare un mese (lock:YYYY-MM) o cambiare il calendario di un mese bloccato:
  * risposta 403 { error: 'admin' }.
+ * Segnalazioni (fb:<id>): chiunque le crea, modifica o cancella finché sono aperte; cambiare stato o nota,
+ * o toccare una segnalazione chiusa, richiede l'admin.
  * Ogni scrittura finisce anche nella cronologia (kv_log), da cui si ripristina una versione precedente (vedi history.ts).
  */
 import type { Env } from './_env';
@@ -63,12 +65,34 @@ async function adminOnly(env: Env, ops: { k: string; v: string | null }[]): Prom
       return 'Generare il calendario richiede la password admin.';
     }
   }
+  const fbBlocked = await feedbackAdminOnly(env, ops.filter((o) => o.k.startsWith('fb:')));
+  if (fbBlocked) return fbBlocked;
   if (months.size) {
     const keys = [...months].map((m) => `lock:${m}`);
     const { results } = await env.DB.prepare(`SELECT k FROM kv WHERE v IS NOT NULL AND k IN (${keys.map((_, i) => `?${i + 1}`).join(',')})`)
       .bind(...keys)
       .all<{ k: string }>();
     if (results.length) return 'I turni del mese sono bloccati: solo un admin può sbloccarli.';
+  }
+  return null;
+}
+
+type Fb = { status?: string; reply?: string } | null;
+
+async function feedbackAdminOnly(env: Env, ops: { k: string; v: string | null }[]): Promise<string | null> {
+  if (!ops.length) return null;
+  if (ops.length > 50) return 'Modificare molte segnalazioni insieme richiede la password admin.';
+  const { results } = await env.DB.prepare(`SELECT k, v FROM kv WHERE k IN (${ops.map((_, i) => `?${i + 1}`).join(',')})`)
+    .bind(...ops.map((o) => o.k))
+    .all<{ k: string; v: string | null }>();
+  const old = new Map(results.map((r) => [r.k, r.v]));
+  const parse = (v: string | null | undefined): Fb => (v ? (JSON.parse(v) as Fb) : null);
+  const state = (f: Fb) => `${f?.status ?? 'open'}|${f?.reply ?? ''}`;
+  for (const { k, v } of ops) {
+    const before = parse(old.get(k));
+    const after = parse(v);
+    if (before && (before.status ?? 'open') !== 'open') return 'La segnalazione è chiusa: solo un admin può modificarla o cancellarla.';
+    if (after && state(after) !== state(before)) return 'Cambiare lo stato di una segnalazione richiede la password admin.';
   }
   return null;
 }

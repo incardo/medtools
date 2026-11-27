@@ -9,8 +9,9 @@ import { PeopleView } from './views/PeopleView';
 import { OverviewView } from './views/OverviewView';
 import { ParamsView } from './views/ParamsView';
 import { RulesView } from './views/RulesView';
+import { FeedbackView } from './views/FeedbackView';
 import { monthLabel } from './format';
-import { AvailabilityIcon, CalendarIcon, OverviewIcon, ParamsIcon, PeopleIcon, RulesIcon } from './icons';
+import { AvailabilityIcon, CalendarIcon, FeedbackIcon, OverviewIcon, ParamsIcon, PeopleIcon, RulesIcon } from './icons';
 
 const TABS = [
   ['calendario', 'Calendario', CalendarIcon],
@@ -19,6 +20,7 @@ const TABS = [
   ['panoramica', 'Panoramica', OverviewIcon],
   ['regole', 'Regole', RulesIcon],
   ['parametri', 'Parametri', ParamsIcon],
+  ['segnalazioni', 'Segnalazioni', FeedbackIcon],
 ] as const;
 
 type Tab = (typeof TABS)[number][0];
@@ -32,6 +34,7 @@ export function App() {
   const { admin, requireAdmin, lock, prompt } = useAdmin(connected);
 
   const props = { data, setData, month, admin, requireAdmin };
+  const openFeedback = Object.values(data.feedback ?? {}).filter((f) => f.status === 'open').length;
 
   return (
     <div className="app">
@@ -50,6 +53,7 @@ export function App() {
             <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
               <TabIcon />
               {label}
+              {id === 'segnalazioni' && openFeedback > 0 && <span className="tab-count">{openFeedback}</span>}
             </button>
           ))}
         </nav>
@@ -94,6 +98,7 @@ export function App() {
           {tab === 'panoramica' && <OverviewView {...props} />}
           {tab === 'regole' && <RulesView {...props} />}
           {tab === 'parametri' && <ParamsView {...props} onRestored={refresh} />}
+          {tab === 'segnalazioni' && <FeedbackView {...props} />}
         </main>
       )}
       {prompt}

@@ -30,6 +30,8 @@ export function flatten(d: AppData): Flat {
   for (const [k, v] of Object.entries(d.ruotaNames ?? {})) put(`ruota:${k}`, v);
   for (const k of Object.keys(d.lockedMonths ?? {})) put(`lock:${k}`, true);
   for (const [k, v] of Object.entries(d.generations ?? {})) put(`gen:${k}`, v);
+  for (const [k, v] of Object.entries(d.feedback ?? {})) put(`fb:${k}`, v);
+  for (const k of Object.keys(d.feedbackVotes ?? {})) put(`fbvote:${k}`, true);
   return m;
 }
 
@@ -52,6 +54,8 @@ export function unflatten(m: Flat): AppData {
     } else if (kind === 'ruota') d.ruotaNames![rest] = v;
     else if (kind === 'lock') (d.lockedMonths ??= {})[rest] = true;
     else if (kind === 'gen') (d.generations ??= {})[rest] = v;
+    else if (kind === 'fb') (d.feedback ??= {})[rest] = v;
+    else if (kind === 'fbvote') (d.feedbackVotes ??= {})[rest] = true;
   }
   d.people.sort((a, b) => a.name.localeCompare(b.name));
   d.academicYears.sort((a, b) => a.id.localeCompare(b.id));
