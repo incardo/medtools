@@ -5,7 +5,8 @@ import { SLOT_INFO, buildDemand, fasceOf, isPS, ruotaCanCover, yearCanCover } fr
 import type { Assignment, EngineInput, EngineResult, ExtraHistory, Family, History, Position, SlotCode, Warning, Year } from './types';
 import { ABSENCE_INFO, RUOTA, coverGroupOf, isPerson } from './types';
 
-const BALANCED: Family[] = ['PS_ALTI', 'PS_AUTO', 'PS_VERDI', 'PS_NOTTE', 'OBI', 'PEDU', 'AMB'];
+// Il turno lungo (a mano) conta nel totale: chi lo fa riceve meno altri turni.
+const BALANCED: Family[] = ['PS_LUNGO', 'PS_ALTI', 'PS_AUTO', 'PS_VERDI', 'PS_NOTTE', 'OBI', 'PEDU', 'AMB'];
 
 export const keyOf = (a: { date: string; slot: SlotCode; idx: number }) => `${a.date}|${a.slot}#${a.idx}`;
 

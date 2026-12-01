@@ -8,7 +8,8 @@ import { SUMMARY_COLS, SUMMARY_HEADERS, SUMMARY_TURNS, slotsByYear, summarize, s
 const HEAD_ROWS = headerRows(SUMMARY_HEADERS);
 const ENDS = groupEnds(HEAD_ROWS);
 /** Colonne confrontate con la media del proprio anno di corso (le assenze no). */
-const BALANCED: SummaryCol[] = [...SUMMARY_TURNS.map((t) => t.key).filter((k) => !WARD_KEYS.includes(k)), 'total', 'weekend', 'festivi'];
+// Il turno lungo è facoltativo: si conta ma non si confronta con la media.
+const BALANCED: SummaryCol[] = [...SUMMARY_TURNS.map((t) => t.key).filter((k) => !WARD_KEYS.includes(k) && k !== 'PS_LUNGO'), 'total', 'weekend', 'festivi'];
 
 type Mode = 'mese' | 'anno';
 
@@ -56,6 +57,8 @@ export function OverviewView({ data, month }: ViewProps) {
         const pertinent = (p: Person, col: SummaryCol) =>
           col === 'BAMBI'
             ? p.bambiInterest
+            : col === 'PS_LUNGO'
+              ? true
             : WARD_KEYS.includes(col)
               ? year !== 3
               : (turnSlots(col)?.some((s) => expected[year].has(s)) ?? true);

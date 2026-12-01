@@ -77,6 +77,7 @@ Il motore assegna una persona solo nei giorni in cui è attiva. Chi entra a met�
 
 | Codice | Significato | Note |
 |---|---|---|
+| `PS_LUNGO` | PS **turno lungo**, dalle 12 alle 18 | **facoltativo**, **solo a mano**, **lun–ven** (non nei festivi), **V o IV anno**; occupa mattina e pomeriggio (disponibilità e doppi turni); se svolto **conta** in Panoramica (colonna "Lungo", senza confronto con la media) e nel totale, quindi nel bilanciamento. Prima colonna del PS nel calendario **[detto]** (02/12/2026) |
 | `PS_ALTI_M` / `PS_ALTI_P` | PS codici alti, mattina / pomeriggio | 2 posti alti per fascia; venerdì pomeriggio V + IV **[detto]** (14/10/2026) |
 | `PS_AUTO_M` / `PS_AUTO_P` | PS **autonomo**, mattina / pomeriggio | **V anno**, **lun–ven** (nel weekend non c'è, 10/10/2026); **conta nel bilanciamento** **[detto]** (06/10/2026) |
 | `PS_VERDI_M` / `PS_VERDI_P` | PS codici bassi ("verdista"), mattina / pomeriggio | 1 posto per fascia |
@@ -186,7 +187,7 @@ Dopo l'uscita del V anno (28–31 ottobre) autonomo e notti del V anno passano a
 
 III, IV e V anno sono persone con un nome. I vincoli valgono per loro:
 
-- III anno **non** può coprire **Ped Urg al pomeriggio**, né OBI, né i reparti facoltativi. Può invece coprire il PS al pomeriggio (es. nel weekend). **[detto]** 
+- III anno **non** può coprire **Ped Urg al pomeriggio**, né OBI, né i reparti facoltativi, né il PS turno lungo (02/12/2026). Può invece coprire il PS al pomeriggio (es. nel weekend). **[detto]** 
 - V anno: nessuna restrizione (finché è presente).
 
 ### Ruota comune **[detto]**

@@ -23,6 +23,7 @@ export function saveMe(id: string) {
 }
 
 const TURN_LABEL: Record<string, string> = {
+  PS_LUNGO: 'PS turno lungo',
   PS_ALTI: 'PS alti',
   PS_VERDI: 'PS verdi',
   PS_AUTO: 'PS autonomo',

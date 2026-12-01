@@ -133,7 +133,7 @@ describe('regole per anno (domanda giornaliera)', () => {
   it('ogni posto ha un anno (tranne Bambi e reparti facoltativi, a mano, e la ruota comune)', () => {
     for (const date of daysOfMonth('2026-11')) {
       const d = buildDemand(date, ctx);
-      expect(d.filter((p) => p.manualOnly && !OUTSIDE_BALANCE.includes(p.slot))).toEqual([]);
+      expect(d.filter((p) => p.manualOnly && !OUTSIDE_BALANCE.includes(p.slot) && p.slot !== 'PS_LUNGO')).toEqual([]);
       for (const p of d.filter((x) => !x.years.length)) expect([p.slot, p.idx, p.ruotaFallback]).toEqual(['PS_NOTTE', 1, true]);
     }
   });
@@ -598,6 +598,30 @@ describe('motore', () => {
       { date: '2026-11-03', slot: 'PS_NOTTE', idx: 1, who: 'alfa', source: 'manual' },
     ]);
     expect(ws.find((w) => w.message.startsWith('Due turni nella stessa fascia (notte)'))?.level).toBe('error');
+  });
+
+  it('PS turno lungo (12–18): lun–ven (non nei festivi), solo a mano, V o IV anno; occupa mattina e pomeriggio e conta nel totale', () => {
+    for (const date of daysOfMonth('2026-12')) {
+      const p = buildDemand(date, { vPresent: true }).find((x) => x.slot === 'PS_LUNGO');
+      if (isWeekend(date) || isFestivoFeriale(date)) expect(p).toBeUndefined();
+      else expect([p?.manualOnly, p?.years]).toEqual([true, [5, 4]]);
+    }
+    const iii = input.enrollments.find((e) => e.year === 3)!.personId;
+    const w3 = validate(input, [{ date: '2026-11-10', slot: 'PS_LUNGO', idx: 0, who: iii, source: 'manual' }]);
+    expect(w3.find((w) => w.personId === iii)?.level).toBe('warn');
+    expect(res.assignments.some((a) => a.slot === 'PS_LUNGO')).toBe(false);
+    const v = input.enrollments.find((e) => e.year === 5)!.personId;
+    const lungo: Assignment = { date: '2026-11-10', slot: 'PS_LUNGO', idx: 0, who: v, source: 'manual' };
+    // "no P": non disponibile per il turno lungo.
+    const noP = validate({ ...input, absences: [{ personId: v, date: '2026-11-10', kind: 'noP' }] }, [lungo]);
+    expect(noP.some((w) => w.personId === v && w.level === 'error' && w.message.startsWith('Non disponibile'))).toBe(true);
+    // Con un turno di mattina lo stesso giorno: errore (stessa fascia).
+    const clash = validate(input, [lungo, { date: '2026-11-10', slot: 'PS_ALTI_M', idx: 0, who: v, source: 'manual' }]);
+    expect(clash.some((w) => w.personId === v && w.level === 'error' && w.message.startsWith('Due turni nella stessa fascia'))).toBe(true);
+    // Il motore lo rispetta: quel giorno non gli dà altri turni.
+    const r = suggestMonth({ ...input, locked: [lungo] });
+    expect(r.assignments.filter((a) => a.who === v && a.date === '2026-11-10')).toEqual([]);
+    expect(countAssignments([lungo])[v].PS_LUNGO).toBe(1);
   });
 
   it('segnala assenze e doppi turni nelle modifiche manuali', () => {

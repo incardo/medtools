@@ -7,6 +7,7 @@ import type { HeadNode } from './calendarHeaders';
  * si contano insieme (in PS restano separati alti, verdi e notte). Un turno da 12h conta come due turni.
  */
 export const SUMMARY_TURNS: { key: string; slots: SlotCode[] }[] = [
+  { key: 'PS_LUNGO', slots: ['PS_LUNGO'] },
   { key: 'PS_ALTI', slots: ['PS_ALTI_M', 'PS_ALTI_P'] },
   { key: 'PS_VERDI', slots: ['PS_VERDI_M', 'PS_VERDI_P'] },
   { key: 'PS_AUTO', slots: ['PS_AUTO_M', 'PS_AUTO_P'] },
@@ -29,7 +30,7 @@ export const SUMMARY_EXTRA = ['total', 'weekend', 'weekends', 'festivi', 'ferie'
 export type SummaryExtra = (typeof SUMMARY_EXTRA)[number];
 
 export const SUMMARY_HEADERS: HeadNode[] = [
-  { label: 'PS', children: [{ label: 'Alti' }, { label: 'Verdi' }, { label: 'Auton.' }, { label: 'Notte' }] },
+  { label: 'PS', children: [{ label: 'Lungo' }, { label: 'Alti' }, { label: 'Verdi' }, { label: 'Auton.' }, { label: 'Notte' }] },
   { label: 'OBI' },
   { label: 'Ped Urg' },
   { label: 'Bambi' },

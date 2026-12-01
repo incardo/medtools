@@ -3,7 +3,9 @@ import { isFestivoFeriale } from './holidays';
 import type { CoverGroup, Fascia, Family, Position, SlotCode, Year } from './types';
 import { coverGroupOf } from './types';
 
-export const SLOT_INFO: Record<SlotCode, { family: Family; fascia: Fascia; label: string; allDay?: boolean }> = {
+export const SLOT_INFO: Record<SlotCode, { family: Family; fascia: Fascia; label: string; allDay?: boolean; fasce?: Fascia[] }> = {
+  // 12–18: occupa sia la mattina sia il pomeriggio (disponibilità e doppi turni).
+  PS_LUNGO: { family: 'PS_LUNGO', fascia: 'M', label: 'PS turno lungo', fasce: ['M', 'P'] },
   PS_ALTI_M: { family: 'PS_ALTI', fascia: 'M', label: 'PS alti M' },
   PS_ALTI_P: { family: 'PS_ALTI', fascia: 'P', label: 'PS alti P' },
   PS_AUTO_M: { family: 'PS_AUTO', fascia: 'M', label: 'PS autonomo M' },
@@ -23,8 +25,8 @@ export const SLOT_INFO: Record<SlotCode, { family: Family; fascia: Fascia; label
   CHIR: { family: 'CHIR', fascia: 'M', label: 'Chirurgia', allDay: true },
 };
 
-/** Fasce occupate da uno slot: i reparti facoltativi valgono tutto il giorno (mattina e pomeriggio). */
-export const fasceOf = (slot: SlotCode): Fascia[] => (SLOT_INFO[slot].allDay ? ['M', 'P'] : [SLOT_INFO[slot].fascia]);
+/** Fasce occupate da uno slot: i reparti facoltativi valgono tutto il giorno, il turno lungo (12–18) mattina e pomeriggio. */
+export const fasceOf = (slot: SlotCode): Fascia[] => SLOT_INFO[slot].fasce ?? (SLOT_INFO[slot].allDay ? ['M', 'P'] : [SLOT_INFO[slot].fascia]);
 
 /** Reparti facoltativi (lun–ven): V o IV anno, solo a mano, fuori dal bilanciamento. */
 export const OPTIONAL_WARDS: SlotCode[] = ['ORTO', 'RADIO', 'ANEST', 'CHIR'];
@@ -34,6 +36,7 @@ export const OUTSIDE_BALANCE: SlotCode[] = ['BAMBI', ...OPTIONAL_WARDS];
 
 /** Colonne del calendario, nell'ordine del foglio. */
 export const COLUMNS: { slot: SlotCode; idx: number }[] = [
+  { slot: 'PS_LUNGO', idx: 0 },
   { slot: 'PS_ALTI_M', idx: 0 },
   { slot: 'PS_ALTI_M', idx: 1 },
   { slot: 'PS_AUTO_M', idx: 0 },
@@ -61,7 +64,7 @@ export const isPS = (slot: SlotCode) => slot.startsWith('PS_');
 
 /** Vincoli per gruppo (sezione 5): chi NON può coprire uno slot, a prescindere dal giorno. */
 export function yearCanCover(year: Year, slot: SlotCode): boolean {
-  if (year === 3) return !['PEDU_P', 'OBI_M', 'OBI_P', ...OPTIONAL_WARDS].includes(slot);
+  if (year === 3) return !['PEDU_P', 'OBI_M', 'OBI_P', 'PS_LUNGO', ...OPTIONAL_WARDS].includes(slot);
   return true;
 }
 
@@ -254,6 +257,8 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
     });
     // Ambulatorio solo giovedì e venerdì
     if (wd === 4 || wd === 5) drafts.push({ slot: 'AMB', idx: 0, years: [3] });
+    // PS turno lungo (12–18): facoltativo, lun–ven (non nei festivi), V o IV anno, solo a mano.
+    drafts.push({ slot: 'PS_LUNGO', idx: 0, years: [5, 4], manualOnly: true });
     // Reparti facoltativi: V o IV anno, a mano.
     for (const slot of OPTIONAL_WARDS) drafts.push({ slot, idx: 0, years: [5, 4], manualOnly: true });
   }

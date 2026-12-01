@@ -73,6 +73,7 @@ function notes(pos: Position): string[] {
   // Posti compilati solo a mano: il motore non li riempie.
   if (pos.manualOnly) {
     if (pos.slot === 'BAMBI') return ['a mano, solo interessati', 'fuori bilanciamento'];
+    if (pos.slot === 'PS_LUNGO') return ['a mano, 12–18', 'conta nel totale'];
     if (OPTIONAL_WARDS.includes(pos.slot)) return ['a mano, tutto il giorno', 'fuori bilanciamento'];
     if (pos.slot === 'PS_NOTTE') return ['facoltativa: a mano, se c\'è'];
     return ['a mano'];
@@ -255,6 +256,12 @@ export function RulesView({ data, month }: ViewProps) {
         <li>
           <b>Reparti facoltativi</b> (Ortopedia, Radiologia, Anestesia, Chirurgia), dal lunedì al venerdì, tutto il giorno: V o IV anno, a
           mano. Il motore non li riempie e non entrano nel bilanciamento né nel totale; chi è in reparto quel giorno non riceve altri turni.
+        </li>
+        <li>
+          <b>PS turno lungo</b> (dalle <b>12 alle 18</b>): facoltativo, <b>dal lunedì al venerdì</b> (non nei festivi), <b>V o IV anno</b>. Il motore non lo riempie: si
+          compila a mano. Copre sia la mattina sia il pomeriggio, quindi chi ha segnato "no M" o "no P" (o solo notte) risulta non
+          disponibile, e un altro turno di mattina o di pomeriggio lo stesso giorno è un errore. Se viene svolto conta come un turno: ha la
+          sua colonna in Panoramica, entra nel totale e quindi nel bilanciamento (chi lo fa riceve un po' meno altri turni).
         </li>
         <li>
           <b>Bambi</b> è facoltativo: si assegna a mano, solo a chi è interessato, e non entra nel bilanciamento.

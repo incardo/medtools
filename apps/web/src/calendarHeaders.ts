@@ -5,6 +5,7 @@ export const HEADERS: HeadNode[] = [
   {
     label: 'PS',
     children: [
+      { label: 'Turno lungo', children: [{ label: '12–18' }] },
       { label: 'Mattina', children: [{ label: 'Alti' }, { label: 'Alti' }, { label: 'Autonomo' }, { label: 'Verdi' }] },
       { label: 'Pomeriggio', children: [{ label: 'Alti' }, { label: 'Alti' }, { label: 'Autonomo' }, { label: 'Verdi' }] },
       { label: 'Notte', children: [{ label: 'Specializzando' }, { label: 'Ruota comune / IV' }] },

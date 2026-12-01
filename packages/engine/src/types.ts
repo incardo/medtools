@@ -1,6 +1,8 @@
 export type Year = 3 | 4 | 5;
 
 export type SlotCode =
+  /** PS turno lungo, 12–18: facoltativo, solo a mano, lun–ven, V o IV anno. Conta nel totale. */
+  | 'PS_LUNGO'
   | 'PS_ALTI_M'
   | 'PS_ALTI_P'
   /** PS autonomo del V anno: mattina e pomeriggio, tutti i giorni. */
@@ -22,7 +24,7 @@ export type SlotCode =
   | 'CHIR';
 
 /** Famiglia di turno usata per il bilanciamento e la panoramica. */
-export type Family = 'PS_ALTI' | 'PS_AUTO' | 'PS_VERDI' | 'PS_NOTTE' | 'OBI' | 'PEDU' | 'AMB' | 'BAMBI' | 'ORTO' | 'RADIO' | 'ANEST' | 'CHIR';
+export type Family = 'PS_LUNGO' | 'PS_ALTI' | 'PS_AUTO' | 'PS_VERDI' | 'PS_NOTTE' | 'OBI' | 'PEDU' | 'AMB' | 'BAMBI' | 'ORTO' | 'RADIO' | 'ANEST' | 'CHIR';
 
 export type Fascia = 'M' | 'P' | 'N';
 
@@ -88,7 +90,7 @@ export interface Person {
 export type CoverGroup = 'PS' | 'NOTTE' | 'OBI' | 'PEDU' | 'AMB';
 
 export const COVER_GROUPS: { id: CoverGroup; label: string; title: string; families: Family[] }[] = [
-  { id: 'PS', label: 'PS giorno', title: 'PS di giorno: alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend)', families: ['PS_ALTI', 'PS_VERDI', 'PS_AUTO'] },
+  { id: 'PS', label: 'PS giorno', title: 'PS di giorno: alti, verdi, autonomo e turno lungo (mattina, pomeriggio e 12h nel weekend)', families: ['PS_ALTI', 'PS_VERDI', 'PS_AUTO', 'PS_LUNGO'] },
   { id: 'NOTTE', label: 'Notte PS', title: 'Notti in PS (anche il secondo posto)', families: ['PS_NOTTE'] },
   { id: 'OBI', label: 'OBI', title: 'OBI mattina e pomeriggio, compreso il weekend di OBI', families: ['OBI'] },
   { id: 'PEDU', label: 'Ped Urg', title: 'Pediatria Urgenza, compreso il blocco del weekend', families: ['PEDU'] },

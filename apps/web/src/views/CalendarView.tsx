@@ -486,6 +486,8 @@ Tutti potranno di nuovo modificare il calendario.`))
                         : pos.manualOnly
                           ? col.slot === 'BAMBI'
                             ? 'Bambi: facoltativo, solo chi è interessato'
+                            : col.slot === 'PS_LUNGO'
+                            ? 'PS turno lungo, 12–18: facoltativo, lun–ven, V o IV anno. Si compila a mano; conta nella Panoramica e nel totale'
                             : OPTIONAL_WARDS.includes(col.slot)
                             ? `${SLOT_INFO[col.slot].label}: facoltativo, V o IV anno, tutto il giorno. Si compila a mano, non entra nel bilanciamento`
                             : secondNight
