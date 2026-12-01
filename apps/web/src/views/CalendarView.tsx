@@ -63,21 +63,6 @@ interface Issue {
   cells: { slot?: SlotCode; idx: number }[];
   persons: string[];
 }
-const ADMIN_NAME_KEY = 'medtools:adminName';
-function loadAdminName(): string {
-  try {
-    return localStorage.getItem(ADMIN_NAME_KEY) || loginName();
-  } catch {
-    return '';
-  }
-}
-function saveAdminName(name: string) {
-  try {
-    localStorage.setItem(ADMIN_NAME_KEY, name);
-  } catch {
-    // senza localStorage il nome si richiede da capo la prossima volta
-  }
-}
 /** "Ultima modifica: X, 30/11 21:14": la più recente tra quelle date (cella e nome della ruota comune). */
 function lastEdit(...metas: ({ t: number; by: string | null } | undefined)[]): string {
   const m = metas.filter((x) => x !== undefined).sort((a, b) => b!.t - a!.t)[0];
@@ -87,7 +72,7 @@ function lastEdit(...metas: ({ t: number; by: string | null } | undefined)[]): s
 const norm = (s: string) =>
   s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-export function CalendarView({ data, setData, month, requireAdmin, metaOf }: ViewProps) {
+export function CalendarView({ data, setData, month, requireAdmin, metaOf, user }: ViewProps) {
   const [busy, setBusy] = useState(false);
   const [me, setMeState] = useState(loadMe);
   const setMe = (id: string) => {
@@ -253,10 +238,12 @@ Tutti potranno di nuovo modificare il calendario.`))
       ? `Rigenerare i suggerimenti di ${monthLabel(month)}?\n\nI ${suggested} turni suggeriti ora verranno sostituiti; le modifiche manuali restano.`
       : `Generare i suggerimenti per ${monthLabel(month)}?\n\nLe modifiche manuali restano.`;
     if (!confirm(msg)) return;
-    // Nome di chi genera, mostrato nella scheda Parametri.
-    const name = prompt('Il tuo nome (comparirà nella scheda Parametri come autore dei turni generati):', loadAdminName() || names.get(me) || '')?.trim();
+    // Nome di chi genera, mostrato nella scheda Parametri: di default quello del login.
+    const name = prompt(
+      'Il tuo nome (comparirà nella scheda Parametri come autore dei turni generati):',
+      user || loginName() || names.get(me) || '',
+    )?.trim();
     if (!name) return;
-    saveAdminName(name);
     setBusy(true);
     // lascia ridisegnare il pulsante prima del calcolo
     setTimeout(() => {

@@ -9,10 +9,12 @@ export function ParamsView({ data, setData, month, onRestored }: ViewProps & { o
   const params = paramsFor(data, month);
   const [exam, setExam] = useState<ExamDay>({ date: `${month}-01`, years: [5], nightOnly: false });
 
-  const generations = Object.entries(data.generations ?? {})
-    .filter(([k]) => k.startsWith(`${month}|`))
-    .map(([, g]) => g)
+  const allGenerations = Object.entries(data.generations ?? {})
+    .map(([k, g]) => ({ ...g, month: k.slice(0, 7) }))
     .sort((a, b) => b.at - a.at);
+  const generations = allGenerations.filter((g) => g.month === month);
+  /** Le più recenti negli altri mesi, così si vede cosa è stato generato di recente anche altrove. */
+  const otherGenerations = allGenerations.filter((g) => g.month !== month).slice(0, 8);
   const when = (at: number) =>
     new Date(at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -104,6 +106,18 @@ export function ParamsView({ data, setData, month, onRestored }: ViewProps & { o
             </li>
           ))}
         </ul>
+      )}
+      {otherGenerations.length > 0 && (
+        <>
+          <p className="hint">Ultime generazioni negli altri mesi:</p>
+          <ul className="exams">
+            {otherGenerations.map((g) => (
+              <li key={`${g.month}|${g.at}`}>
+                <b>{monthLabel(g.month)}</b> · {when(g.at)} · {g.name}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <HistoryPanel onRestored={onRestored} />
