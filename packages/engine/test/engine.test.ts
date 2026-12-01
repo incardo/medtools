@@ -55,6 +55,32 @@ describe('regole per anno (domanda giornaliera)', () => {
     expect(week.map((d) => night(d, 1).manualOnly)).toEqual(week.map(() => false));
   });
 
+  it('da gennaio 2027: mar/gio IV + ruota comune facoltativa; venerdì prima dei weekend 2 e 4 del ciclo IV + ruota comune', () => {
+    const night = (d: string, idx: number) => buildDemand(d, ctx).find((p) => p.slot === 'PS_NOTTE' && p.idx === idx)!;
+    // Dicembre come prima.
+    expect(nightPlan('2026-12-29')).toEqual([5, 4]); // mar
+    expect(nightPlan('2026-12-18')).toEqual([5, 'R']); // ven prima del weekend 2 del ciclo
+    // Settimana dall'11 gennaio 2027: lun → ven.
+    const week = Array.from({ length: 5 }, (_, i) => addDays('2027-01-11', i));
+    expect(week.map((d) => night(d, 0).years)).toEqual([[5], [4], [5], [4], [5]]);
+    expect(week.map((d) => night(d, 1).years)).toEqual([[], [], [], [], []]);
+    expect(week.map((d) => night(d, 1).manualOnly)).toEqual([false, true, false, true, false]);
+    // Ven 15/1 (weekend 3 del ciclo): V; 8/1 e 22/1 (weekend 2 e 4): IV; 29/1 (weekend 1): V. 1/1 super festivo: V + IV.
+    expect(['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22', '2027-01-29'].map((d) => nightPlan(d))).toEqual([
+      [5, 4], [4, 'R'], [5, 'R'], [4, 'R'], [5, 'R'],
+    ]);
+    // Venerdì del IV: niente collegamento con gli alti della domenica.
+    expect(night('2027-01-08', 0).blockAhead).toBeUndefined();
+    expect(buildDemand('2027-01-10', ctx).find((p) => p.slot === 'PS_ALTI_M' && p.idx === 0)!.prevDaySlot).toBeUndefined();
+    expect(night('2027-01-15', 0).blockAhead).toEqual([[], ['PS_ALTI_M', 'PS_ALTI_P']]);
+    expect(buildDemand('2027-01-17', ctx).find((p) => p.slot === 'PS_ALTI_M' && p.idx === 0)!.prevDaySlot).toBe('PS_NOTTE');
+    // Fino al 30 aprile; da maggio di nuovo le regole di prima.
+    expect(nightPlan('2027-04-29')).toEqual([4, 'R?']); // gio
+    expect(nightPlan('2027-04-30')).toEqual([4, 'R']); // ven prima del weekend 2 del ciclo
+    expect(nightPlan('2027-05-04')).toEqual([5, 4]); // mar
+    expect(nightPlan('2027-05-14')).toEqual([5, 'R']); // ven prima del weekend 4 del ciclo
+  });
+
   it('notti del weekend: ciclo continuo V + IV, IV + ruota, V + IV, V + ruota (non riparte a ogni mese)', () => {
     const nights = (d: string) => buildDemand(d, ctx).filter((p) => p.slot === 'PS_NOTTE').map((p) => p.years);
     // La domenica 1 novembre appartiene al weekend di sabato 31 ottobre, l'ultimo del ciclo prima del 7 novembre.
@@ -675,6 +701,19 @@ describe('festivi', () => {
   const dec = exampleInput({ month: '2026-12', params: { month: '2026-12', exams: [] } });
   const res = suggestMonth(dec);
   const days = (who: string) => new Set(res.assignments.filter((a) => a.who === who).map((a) => a.date));
+
+  it('gennaio 2027: nessun posto scoperto, ruota comune facoltativa lasciata a mano, venerdì del IV al IV', () => {
+    const jan = exampleInput({ month: '2027-01', params: { month: '2027-01', exams: [] } });
+    const r = suggestMonth(jan);
+    expect(r.holes).toEqual([]);
+    expect(r.assignments.some((a) => a.slot === 'PS_NOTTE' && a.idx === 1 && nightPlan(a.date)[1] === 'R?')).toBe(false);
+    for (const a of r.assignments.filter((x) => x.slot === 'PS_NOTTE' && x.idx === 0 && nightPlan(x.date)[0] === 4)) {
+      expect(yearOf(a.who)).toBe(4);
+    }
+    expect(validate(jan, r.assignments).filter((w) => w.level === 'error')).toEqual([]);
+    // Il posto facoltativo vuoto non è "Nessuno assegnato".
+    expect(validate(jan, r.assignments).some((w) => w.date === '2027-01-12' && w.slot === 'PS_NOTTE' && w.idx === 1)).toBe(false);
+  });
 
   it('chi fa 12h nel festivo smonta il giorno dopo', () => {
     for (const f of ['2026-12-08', '2026-12-25', '2026-12-31']) {

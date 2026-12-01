@@ -501,7 +501,9 @@ Tutti potranno di nuovo modificare il calendario.`))
                             ? 'Bambi: facoltativo, solo chi è interessato'
                             : OPTIONAL_WARDS.includes(col.slot)
                             ? `${SLOT_INFO[col.slot].label}: facoltativo, V o IV anno, tutto il giorno. Si compila a mano, non entra nel bilanciamento`
-                            : 'Posto facoltativo: si compila a mano con chi è disponibile'
+                            : secondNight
+                              ? 'Ruota comune facoltativa: se c\'è, scegli "Ruota comune" e scrivi il nome. Vuoto non è scoperto'
+                              : 'Posto facoltativo: si compila a mano con chi è disponibile'
                           : ruotaPos
                             ? 'Regola: ruota comune (scrivi il nome). Uno specializzando messo qui conta come una notte'
                             : `Regola: ${pos.years.map((y) => YEAR_LABEL[y]).join(' / ')} anno${pos.ruotaFallback ? ', altrimenti ruota comune' : ''}`,

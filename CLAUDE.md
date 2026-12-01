@@ -100,7 +100,7 @@ Le regole seguono l'anno di corso, non i nomi (vedi sezione 3).
 ### IV anno **[detto]**
 
 - Ped Urg mattina **e** pomeriggio, **tutti i giorni**.
-- **Notte**: martedì e giovedì, nei weekend V + IV e IV + ruota comune del ciclo e nei super festivi (vedi "Notti"), scelto dal motore. **[detto]** (10/10/2026) Non fa l'OBI del lunedì.
+- **Notte**: martedì e giovedì, nei weekend V + IV e IV + ruota comune del ciclo e nei super festivi (vedi "Notti"), scelto dal motore. **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche due venerdì ogni quattro, e il martedì e giovedì è il primo posto (con la ruota comune facoltativa). **[detto]** (01/12/2026) Non fa l'OBI del lunedì.
 - PS **lunedì, mercoledì, venerdì**: mattina **verdi**, pomeriggio **alti**.
 - PS **martedì e giovedì**: mattina **alti**, pomeriggio **verdi**.
 - Nel weekend Ped Urg è coperto da **un solo specializzando** per mattina e pomeriggio insieme.
@@ -114,7 +114,7 @@ Le regole seguono l'anno di corso, non i nomi (vedi sezione 3).
 - **OBI** mattina **e** pomeriggio, solo V anno, anche il lunedì. Nel **weekend** l'OBI lo copre **la stessa persona sabato e domenica** (12h al giorno), con **smonto il lunedì**; i weekend di OBI **ruotano** tra i V anno, così ogni weekend c'è una persona diversa nei vari mesi (va prima a chi ne ha fatti meno nell'anno).
 - **Al massimo 2 weekend al mese** per persona; anche **una sola giornata** conta come weekend (due sabati = tetto raggiunto). **[detto]** (06/10/2026) È una preferenza forte (`MAX_WEEKENDS`, `WEIGHTS.weekendCap`, `COST.weekendCap`), con avviso nel calendario se superato. Senza l'autonomo nel weekend (10/10/2026) ogni weekend impegna 4–5 V anno diversi (alti sab, alti dom = notte di ven, OBI, notti di sab e dom se sono del V anno).
 - **Notti**: tutte le notti dal lunedì al venerdì e le notti dei weekend del ciclo con il V anno (vedi "Notti"), distribuite in modo **bilanciato**.
-- **Weekend in PS** (alti 12h): chi fa la **notte di venerdì** fa la **domenica** tutto il giorno; chi fa il **sabato** di giorno fa la **notte di domenica** (**eccezione**: nei weekend IV + ruota comune la notte di domenica non è del V anno e il collegamento salta **[detto]** (10/10/2026)); la **notte di sabato** ruota tra i V anno. Nel motore sono preferenze forti: se la persona non è disponibile, il posto va a un altro V anno.
+- **Weekend in PS** (alti 12h): chi fa la **notte di venerdì** fa la **domenica** tutto il giorno; chi fa il **sabato** di giorno fa la **notte di domenica** (**eccezione**: nei weekend IV + ruota comune la notte di domenica non è del V anno e il collegamento salta **[detto]** (10/10/2026); da gennaio ad aprile 2027, quando la notte di venerdì è del IV anno, la domenica va a un V anno qualsiasi **[detto]** (01/12/2026)); la **notte di sabato** ruota tra i V anno. Nel motore sono preferenze forti: se la persona non è disponibile, il posto va a un altro V anno.
 - A fine anno (ultimi giorni di ottobre) non c'è più: i suoi turni li coprono IV e III anno.
 - Eventuali giorni d'esame (es. 5 ottobre 2026) sono **parametri del mese**, non regole fisse (vedi sezione 8).
 
@@ -158,6 +158,18 @@ Ogni posto PS feriale ha un anno di corso. In codice: `PS_FERIALE` in `packages/
 
 Weekend: il ciclo **V + IV → IV + RC → V + IV → V + RC** continua da un mese all'altro **senza ripartire** a ogni mese. **[detto]** (10/10/2026) Il primo weekend del ciclo è quello di sabato 7 novembre 2026 (`NIGHT_CYCLE_START`); la domenica va con il suo sabato (es. domenica 1 novembre 2026 = weekend del 31 ottobre, V + RC). I super festivi prevalgono su giorno e weekend. In codice: `nightPlan`, `NIGHT_CYCLE`, `weekendCycle`, `SUPER_FESTIVI` in `packages/engine/src/rules.ts`.
 
+**Dal 1° gennaio al 30 aprile 2027** **[detto]** (01/12/2026), perché in quei mesi ci saranno meno V anno (prima e dopo vale la tabella sopra):
+
+| | Posto 1 | Posto 2 |
+|---|---|---|
+| Lun, Mer | V anno | ruota comune |
+| Mar, Gio | **IV anno** | **ruota comune facoltativa**: si scrive a mano se c'è, vuoto non è scoperto |
+| Ven prima dei weekend 2 e 4 del ciclo (IV + RC, V + RC) | **IV anno** | ruota comune |
+| Ven prima dei weekend 1 e 3 del ciclo (V + IV) | V anno | ruota comune |
+| Weekend e super festivi | come sopra | come sopra |
+
+Il venerdì del IV alterna **sul ciclo dei weekend**, non sul mese **[detto]**: in genere 2 al mese, a volte 3 nei mesi con 5 venerdì. Quel weekend la domenica gli alti 12h vanno a un V anno qualsiasi, senza collegamento con la notte di venerdì **[detto]**. Il V anno perde le notti di martedì e giovedì. In codice: `NIGHTS_2027_FROM`, `NIGHTS_2027_TO`, `inNights2027`, `IV_FRIDAY_CYCLE`, `isIvFriday`; il posto facoltativo è `NightWho` `'R?'` → `manualOnly`.
+
 Dopo l'uscita del V anno (28–31 ottobre) autonomo e notti del V anno passano a IV o III anno, come gli altri suoi posti. **[detto]** (10/10/2026)
 
 ### Festivi **[detto]** (11/11/2026)
@@ -180,7 +192,7 @@ III, IV e V anno sono persone con un nome. I vincoli valgono per loro:
 ### Ruota comune **[detto]**
 
 - Sono persone **a caso**, non gestite in anagrafica: nel tool resta l'etichetta generica **"Ruota comune"**, assegnabile a un turno al posto di un nome.
-- Ruota comune copre **solo notti in PS**: il secondo posto di lun, mer, ven e dei weekend IV + RC e V + RC del ciclo (vedi "Notti"). **[detto]** (10/10/2026) Mai nei super festivi.
+- Ruota comune copre **solo notti in PS**: il secondo posto di lun, mer, ven e dei weekend IV + RC e V + RC del ciclo (vedi "Notti"). **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche il martedì e giovedì, ma facoltativa. **[detto]** (01/12/2026) Mai nei super festivi.
 - Nel motore è anche il ripiego per le notti lun–ven quando nessuno dell'anno previsto è disponibile. **[assunzione]**
 - La ruota comune **non entra** nel bilanciamento né nella panoramica per medico. **[detto]**
 - Nel calendario, accanto a "Notte PS", c'è una colonna **"Ruota comune / IV"** (secondo posto di notte). Dove la regola prevede la ruota comune, il motore scrive "Ruota comune" e il nome si scrive a mano (testo libero); dove prevede un IV anno, lo sceglie il motore.
@@ -317,6 +329,8 @@ Cambiato il 14/10/2026: il venerdì pomeriggio il secondo posto agli alti è del
 Cambiati il 10/10/2026: niente autonomo nel weekend; notti con ruota comune lun/mer/ven e IV anno mar/gio; notti del weekend in un ciclo continuo di 4 weekend (V + IV, IV + RC, V + IV, V + RC); nei weekend IV + RC il V anno degli alti del sabato non fa la notte di domenica; super festivi solo V + IV; esclusione personale dall'OBI.
 
 Cambiato l'11/11/2026: festivi infrasettimanali con lo schema del sabato (vedi "Festivi").
+
+Cambiato l'01/12/2026, dal 1° gennaio al 30 aprile 2027: notti di martedì e giovedì IV + ruota comune facoltativa; venerdì notte al IV anno a settimane alterne sul ciclo dei weekend (vedi "Notti").
 
 Aperti: nessuno. Restano le assunzioni marcate **[assunzione]** nel documento (es. chi lavora un solo giorno del weekend non ha smonto; chi esce resta in archivio; entra un nuovo III anno a novembre).
 

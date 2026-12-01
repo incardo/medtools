@@ -69,8 +69,11 @@ export function yearCanCover(year: Year, slot: SlotCode): boolean {
 export const SUPER_FESTIVI = ['12-24', '12-25', '12-26', '12-31', '01-01'];
 export const isSuperFestivo = (date: string) => SUPER_FESTIVI.includes(date.slice(5));
 
-/** Chi copre un posto di notte: un anno di corso o la ruota comune ('R'). */
-export type NightWho = Year | 'R';
+/**
+ * Chi copre un posto di notte: un anno di corso, la ruota comune ('R') o la ruota comune facoltativa ('R?':
+ * il motore non lo riempie, si scrive a mano se c'è, e vuoto non è scoperto).
+ */
+export type NightWho = Year | 'R' | 'R?';
 
 /**
  * Notti del weekend: un ciclo di 4 weekend che continua senza ripartire a ogni mese. [posto 1, posto 2].
@@ -90,11 +93,36 @@ export const weekendCycle = (date: string) => {
   return ((weeks % NIGHT_CYCLE.length) + NIGHT_CYCLE.length) % NIGHT_CYCLE.length;
 };
 
-/** I due posti di notte in PS: lun/mer/ven V + ruota comune, mar/gio V + IV, weekend secondo `NIGHT_CYCLE`, super festivi V + IV. */
+/**
+ * Dal 1° gennaio al 30 aprile 2027 (meno V anno): mar/gio notte IV + ruota comune facoltativa,
+ * e il venerdì notte al IV anno a settimane alterne (vedi `IV_FRIDAY_CYCLE`). Da maggio si torna alle regole di prima.
+ */
+export const NIGHTS_2027_FROM = '2027-01-01';
+export const NIGHTS_2027_TO = '2027-04-30';
+
+/** Il giorno è nel periodo con le notti del 2027 (gennaio–aprile). */
+export const inNights2027 = (date: string) => date >= NIGHTS_2027_FROM && date <= NIGHTS_2027_TO;
+
+/** Posizioni del ciclo dei weekend (0–3) il cui venerdì notte è del IV anno: il 2° (IV + RC) e il 4° (V + RC). */
+export const IV_FRIDAY_CYCLE = [1, 3];
+
+/** Venerdì notte al IV anno al posto del V (gennaio–aprile 2027, venerdì prima dei weekend 2 e 4 del ciclo). */
+export const isIvFriday = (date: string) =>
+  inNights2027(date) && weekday(date) === 5 && IV_FRIDAY_CYCLE.includes(weekendCycle(addDays(date, 1)));
+
+/**
+ * I due posti di notte in PS: lun/mer/ven V + ruota comune, mar/gio V + IV, weekend secondo `NIGHT_CYCLE`, super festivi V + IV.
+ * Gennaio–aprile 2027: mar/gio IV + ruota comune facoltativa; due venerdì ogni 4 settimane IV + ruota comune.
+ */
 export function nightPlan(date: string): [NightWho, NightWho] {
   if (isSuperFestivo(date)) return [5, 4];
   if (isWeekend(date)) return NIGHT_CYCLE[weekendCycle(date)];
-  return weekday(date) % 2 === 0 ? [5, 4] : [5, 'R'];
+  const tueThu = weekday(date) % 2 === 0;
+  if (inNights2027(date)) {
+    if (tueThu) return [4, 'R?'];
+    if (isIvFriday(date)) return [4, 'R'];
+  }
+  return tueThu ? [5, 4] : [5, 'R'];
 }
 
 /**
@@ -149,7 +177,7 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
   const who = (y: Year): Year[] => (y === 5 ? V : [y]);
 
   const night = nightPlan(date);
-  const nightYears = (w: NightWho): Year[] => (w === 'R' ? [] : who(w));
+  const nightYears = (w: NightWho): Year[] => (w === 'R' || w === 'R?' ? [] : who(w));
   const vNight = (d: string) => v && nightPlan(d)[0] === 5;
 
   // Notti nella stessa posizione dell'elenco di sempre (l'ordine conta per i pareggi del motore).
@@ -162,9 +190,11 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
       // Notte (anche nei festivi infrasettimanali): un V anno (chi fa la notte di venerdì fa la domenica gli alti 12h) e,
       // secondo il giorno, la ruota comune (lun/mer/ven) o un IV anno (mar/gio, super festivi).
       // Il IV anno di notte conta come una notte, anche nel bilanciamento.
-      drafts.push({ slot: 'PS_NOTTE', idx: 0, years: nightYears(night[0]), ...(v && wd === 5 && { blockAhead: [[], ['PS_ALTI_M', 'PS_ALTI_P']] }) });
+      // Il venerdì notte del IV anno (da gennaio 2027) non è collegato alla domenica.
+      drafts.push({ slot: 'PS_NOTTE', idx: 0, years: nightYears(night[0]), ...(vNight(date) && wd === 5 && { blockAhead: [[], ['PS_ALTI_M', 'PS_ALTI_P']] }) });
     }
-    drafts.push({ slot: 'PS_NOTTE', idx: 1, years: nightYears(night[1]) });
+    // Secondo posto. Ruota comune facoltativa (mar/gio da gennaio 2027): a mano, vuoto non è scoperto.
+    drafts.push({ slot: 'PS_NOTTE', idx: 1, years: nightYears(night[1]), ...(night[1] === 'R?' && { manualOnly: true }) });
   };
 
   const festivo = isFestivoFeriale(date);
@@ -178,7 +208,7 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
     // la domenica tocca a chi ha fatto la notte di venerdì (mai la stessa persona del sabato).
     drafts.push(
       sunday
-        ? { slot: 'PS_ALTI_M', idx: 0, years: V, alsoSlots: ['PS_ALTI_P'], notPrevDay: true, ...(v && { prevDaySlot: 'PS_NOTTE', prevDays: 2 }) }
+        ? { slot: 'PS_ALTI_M', idx: 0, years: V, alsoSlots: ['PS_ALTI_P'], notPrevDay: true, ...(vNight(addDays(date, -2)) && { prevDaySlot: 'PS_NOTTE', prevDays: 2 }) }
         : { slot: 'PS_ALTI_M', idx: 0, years: V, alsoSlots: ['PS_ALTI_P'], ...(!festivo && vNight(addDays(date, 1)) && { blockAhead: [['PS_NOTTE']] }) },
     );
     // III anno: uno agli alti e uno ai verdi, 12h ciascuno; la domenica si scambiano.

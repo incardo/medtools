@@ -5,6 +5,8 @@ import {
   ABSENCE_LIMITS,
   MAX_WEEKENDS,
   NIGHT_CYCLE,
+  NIGHTS_2027_FROM,
+  NIGHTS_2027_TO,
   daysOfMonth,
   festiviBetween,
   isWeekend,
@@ -22,6 +24,7 @@ import {
   yearCanCover,
   type AbsenceKind,
   type Fascia,
+  type NightWho,
   type Position,
   type SlotCode,
   type Year,
@@ -30,8 +33,29 @@ import { YEAR_LABEL, academicYearFor } from '../store';
 import { dayLabel, shortDate, type ViewProps } from '../format';
 import { HEADERS, type HeadNode } from '../calendarHeaders';
 
-/** Una settimana qualsiasi (lunedì → domenica): le regole dipendono solo dal giorno della settimana. */
-const WEEK = Array.from({ length: 7 }, (_, i) => addDays('2026-11-02', i));
+/**
+ * Una settimana tipo (lunedì → domenica) con il primo weekend del ciclo delle notti: fino a dicembre 2026,
+ * e da gennaio ad aprile 2027 (notti di mar/gio e venerdì del IV anno).
+ */
+const weekOf = (month: string) =>
+  Array.from({ length: 7 }, (_, i) => addDays(in2027(month) ? '2027-01-25' : '2026-11-02', i));
+/** Il mese è nel periodo gennaio–aprile 2027. */
+const in2027 = (month: string) => month >= NIGHTS_2027_FROM.slice(0, 7) && month <= NIGHTS_2027_TO.slice(0, 7);
+
+/** Chi copre un posto di notte, come chip. */
+function nightChip(w: NightWho) {
+  if (w === 'R' || w === 'R?')
+    return (
+      <span key={w} className="chip ruota">
+        Ruota comune{w === 'R?' ? ' (facoltativa)' : ''}
+      </span>
+    );
+  return (
+    <span key={w} className={`chip y${w}`}>
+      {YEAR_LABEL[w]}
+    </span>
+  );
+}
 
 /** Nome di ogni colonna del calendario, dalle intestazioni (es. "PS · Mattina · Alti"). */
 function leafPaths(nodes: HeadNode[], prefix: string[] = []): string[] {
@@ -50,6 +74,7 @@ function notes(pos: Position): string[] {
   if (pos.manualOnly) {
     if (pos.slot === 'BAMBI') return ['a mano, solo interessati', 'fuori bilanciamento'];
     if (OPTIONAL_WARDS.includes(pos.slot)) return ['a mano, tutto il giorno', 'fuori bilanciamento'];
+    if (pos.slot === 'PS_NOTTE') return ['facoltativa: a mano, se c\'è'];
     return ['a mano'];
   }
   const out: string[] = [];
@@ -69,9 +94,11 @@ function notes(pos: Position): string[] {
 export function RulesView({ data, month }: ViewProps) {
   const [vPresent, setVPresent] = useState(true);
   const ay = academicYearFor(data, month);
+  const WEEK = useMemo(() => weekOf(month), [month]);
+  const from2027 = in2027(month);
   const week = useMemo(
     () => WEEK.map((date) => buildDemand(date, { vPresent })),
-    [vPresent],
+    [WEEK, vPresent],
   );
 
   return (
@@ -88,7 +115,10 @@ export function RulesView({ data, month }: ViewProps) {
       <div className="toolbar">
         <p className="hint">
           Le regole seguono l'<b>anno di corso</b>, non le persone. Il colore dice quale anno copre il posto. Le notti del weekend
-          seguono un ciclo di 4 weekend (vedi sotto): qui c'è il primo del ciclo.
+          seguono un ciclo di 4 weekend (vedi sotto): qui c'è il primo del ciclo.{' '}
+          {from2027
+            ? 'Regole di gennaio–aprile 2027: due venerdì ogni quattro la notte è del IV anno (vedi sotto).'
+            : 'Regole normali: per quelle di gennaio–aprile 2027 scegli uno di quei mesi.'}
         </p>
         <div className="seg" role="group" aria-label="Periodo dell'anno">
           <button className={vPresent ? 'active' : ''} onClick={() => setVPresent(true)}>
@@ -182,30 +212,32 @@ export function RulesView({ data, month }: ViewProps) {
           prima a chi ne ha fatti meno nell'anno.
         </li>
         <li>
-          <b>Notti in PS</b>, due posti: lunedì, mercoledì e venerdì <b>V anno + ruota comune</b>; martedì e giovedì <b>V + IV anno</b>.
+          <b>Notti in PS</b>, due posti. Di norma: lunedì, mercoledì e venerdì <b>V anno + ruota comune</b>; martedì e
+          giovedì <b>V + IV anno</b>. <b>Da gennaio ad aprile 2027</b> (meno V anno; da maggio di nuovo come prima): martedì e giovedì <b>un IV anno</b>, più la{' '}
+          <b>ruota comune se c'è</b> (posto facoltativo: si scrive a mano, vuoto non è scoperto); lunedì e mercoledì come prima; il{' '}
+          <b>venerdì</b> a settimane alterne: prima dei weekend 2 e 4 del ciclo (IV + ruota comune e V + ruota comune){' '}
+          <b>IV anno + ruota comune</b>, negli altri V anno + ruota comune. Quando il venerdì è del IV, la domenica gli alti 12h vanno a un V
+          anno qualsiasi (senza collegamento con la notte di venerdì).
+          <br />
           Nel weekend (sabato e domenica notte) un ciclo di {NIGHT_CYCLE.length} weekend che continua da un mese all'altro, senza
-          ripartire: {NIGHT_CYCLE.map((p) => p.map((w) => (w === 'R' ? 'ruota comune' : YEAR_LABEL[w])).join(' + ')).join(' → ')} → di
-          nuovo dall'inizio. La domenica va con il suo sabato. I weekend del mese scelto:
+          ripartire: {NIGHT_CYCLE.map((p) => p.map((w) => (w === 'R' ? 'ruota comune' : YEAR_LABEL[w as Year])).join(' + ')).join(' → ')} → di
+          nuovo dall'inizio. La domenica va con il suo sabato. I weekend del mese scelto, con la notte del venerdì prima:
           <table className="rules-small">
+            <thead>
+              <tr>
+                <th>Weekend</th>
+                <th>Venerdì notte</th>
+                <th>Sabato e domenica notte</th>
+              </tr>
+            </thead>
             <tbody>
               {daysOfMonth(month)
                 .filter((d) => weekday(d) === 6)
                 .map((sat) => (
                 <tr key={sat}>
                   <td>{shortDate(sat)}</td>
-                  <td>
-                    {nightPlan(sat).map((w) =>
-                      w === 'R' ? (
-                        <span key={w} className="chip ruota">
-                          Ruota comune
-                        </span>
-                      ) : (
-                        <span key={w} className={`chip y${w}`}>
-                          {YEAR_LABEL[w]}
-                        </span>
-                      ),
-                    )}
-                  </td>
+                  <td>{nightPlan(addDays(sat, -1)).map(nightChip)}</td>
+                  <td>{nightPlan(sat).map(nightChip)}</td>
                 </tr>
               ))}
             </tbody>
@@ -287,7 +319,7 @@ export function RulesView({ data, month }: ViewProps) {
         })}
         <li>
           <span className="chip ruota">Ruota comune</span> solo notti in PS: nel secondo posto dove la regola la prevede (lun, mer, ven e i
-          weekend del ciclo con la ruota comune), oppure come ripiego dal lunedì al venerdì quando nessuno dell'anno previsto è disponibile. Mai nei super festivi. Non
+          weekend del ciclo con la ruota comune; da gennaio ad aprile 2027 anche mar e gio, facoltativa), oppure come ripiego dal lunedì al venerdì quando nessuno dell'anno previsto è disponibile. Mai nei super festivi. Non
           entra nel bilanciamento né nella panoramica.
         </li>
       </ul>
