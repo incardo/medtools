@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 /**
  * Versioni precedenti dei dati condivisi (vedi functions/api/history.ts).
- * Le scritture vicine nel tempo (meno di SESSION_GAP l'una dall'altra) sono raggruppate in una "sessione";
+ * Le scritture vicine nel tempo (meno di SESSION_GAP l'una dall'altra) della stessa persona sono raggruppate in una "sessione";
  * per ogni sessione si può tornare a com'era tutto subito prima.
  */
 
@@ -11,6 +11,8 @@ interface Version {
   n: number;
   kinds: string[];
   restoreOf?: number;
+  /** Nome del login di chi ha scritto (assente per le scritture fatte prima che si registrasse). */
+  who?: string;
 }
 
 interface Session {
@@ -19,6 +21,7 @@ interface Session {
   n: number;
   kinds: string[];
   restoreOf?: number;
+  who?: string;
 }
 
 const SESSION_GAP = 5 * 60_000;
@@ -32,6 +35,10 @@ const KIND_LABEL: Record<string, string> = {
   params: 'parametri',
   cell: 'calendario',
   ruota: 'ruota comune',
+  lock: 'blocco turni',
+  gen: 'generazione turni',
+  fb: 'segnalazioni',
+  fbvote: 'segnalazioni',
 };
 
 const when = (t: number) =>
@@ -42,11 +49,11 @@ function sessions(versions: Version[]): Session[] {
   const out: Session[] = [];
   for (const v of versions) {
     const cur = out[out.length - 1];
-    if (cur && !cur.restoreOf && !v.restoreOf && cur.first - v.t < SESSION_GAP) {
+    if (cur && !cur.restoreOf && !v.restoreOf && cur.who === v.who && cur.first - v.t < SESSION_GAP) {
       cur.first = v.t;
       cur.n += v.n;
       for (const k of v.kinds) if (!cur.kinds.includes(k)) cur.kinds.push(k);
-    } else out.push({ first: v.t, last: v.t, n: v.n, kinds: [...v.kinds], restoreOf: v.restoreOf });
+    } else out.push({ first: v.t, last: v.t, n: v.n, kinds: [...v.kinds], restoreOf: v.restoreOf, who: v.who });
   }
   return out;
 }
@@ -110,7 +117,8 @@ export function HistoryPanel({ onRestored }: { onRestored: () => Promise<void> }
       <h3>Versioni precedenti</h3>
       <p className="hint">
         Ogni modifica ai dati condivisi viene registrata. In caso di errore si può riportare <b>tutto</b> (persone, disponibilità, calendario,
-        parametri) a com'era prima di una sessione di modifiche. Le modifiche a pochi minuti l'una dall'altra sono raggruppate.
+        parametri) a com'era prima di una sessione di modifiche. Le modifiche della stessa persona a pochi minuti l'una dall'altra sono
+        raggruppate. Il nome è quello dato al login (registrato dal 01/12/2026).
       </p>
       {error && <p className="login-error">{error}</p>}
       {list && list.sessions.length === 0 && <p className="muted">Nessuna modifica registrata finora.</p>}
@@ -119,12 +127,12 @@ export function HistoryPanel({ onRestored }: { onRestored: () => Promise<void> }
           {list.sessions.slice(0, shown).map((s) => (
             <li key={s.last}>
               {when(s.first)}
-              {s.last - s.first >= 60_000 && `–${time(s.last)}`} ·{' '}
+              {s.last - s.first >= 60_000 && `–${time(s.last)}`} · <b>{s.who ?? 'nome non registrato'}</b> ·{' '}
               {s.restoreOf ? (
                 <b>ripristino alla versione del {when(s.restoreOf)}</b>
               ) : (
                 <>
-                  {s.n} {s.n === 1 ? 'modifica' : 'modifiche'} · {s.kinds.map((k) => KIND_LABEL[k] ?? k).join(', ')}
+                  {s.n} {s.n === 1 ? 'modifica' : 'modifiche'} · {[...new Set(s.kinds.map((k) => KIND_LABEL[k] ?? k))].join(', ')}
                 </>
               )}{' '}
               <button className="danger" disabled={busy} onClick={() => restore(s)}>

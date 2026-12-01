@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { weekday } from '@medtools/engine';
 import type { AppData } from './store';
+import type { RecordMeta } from './sync';
 
 export interface ViewProps {
   data: AppData;
@@ -10,6 +11,10 @@ export interface ViewProps {
   admin: boolean;
   /** Chiede la password admin se serve (`reason` spiega perché); true se l'azione può procedere. */
   requireAdmin: (reason: string) => Promise<boolean>;
+  /** Nome di chi è collegato (dato al login). */
+  user: string | null;
+  /** Ultima modifica di un record del database (es. `cell:2026-12:...`): quando e chi. */
+  metaOf: (key: string) => RecordMeta | undefined;
 }
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -33,3 +38,14 @@ export function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** Mese da aprire: quello di oggi se è tra i mesi gestiti, altrimenti il più vicino. */
+export function defaultMonth(months: string[]): string {
+  const now = todayISO().slice(0, 7);
+  if (!months.length || months.includes(now)) return now;
+  return now < months[0] ? months[0] : now > months[months.length - 1] ? months[months.length - 1] : now;
+}
+
+/** Data e ora brevi, es. "30/11 21:14". */
+export const shortWhen = (t: number) =>
+  new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

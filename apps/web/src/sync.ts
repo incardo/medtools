@@ -63,6 +63,22 @@ export function unflatten(m: Flat): AppData {
   return d;
 }
 
+/** Ultima modifica di un record: quando e chi (nome del login). */
+export interface RecordMeta {
+  t: number;
+  by: string | null;
+}
+
+/** Nome dell'ultimo login su questo dispositivo, per riproporlo e come nome predefinito nelle altre richieste. */
+export const LOGIN_NAME_KEY = 'medtools:loginName';
+export function loginName(): string {
+  try {
+    return localStorage.getItem(LOGIN_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export type SyncStatus =
   | { state: 'loading' }
   | { state: 'ok'; at: number }
@@ -96,14 +112,24 @@ export function useSharedData() {
   const inFlight = useRef(new Set<string>());
   const since = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const meta = useRef(new Map<string, RecordMeta>());
+  const [metaVersion, setMetaVersion] = useState(0);
+  const [user, setUser] = useState<string | null>(null);
 
   const fail = (e: unknown) => {
     const err = e as Error & { kind?: 'login' | 'blocked' };
     setStatus({ state: err.kind ?? 'error', message: err.message || 'Connessione non riuscita' });
   };
 
-  const apply = (rows: { k: string; v: string | null }[]) => {
+  const apply = (rows: { k: string; v: string | null; t?: number; by?: string | null }[]) => {
     let changed = false;
+    let metaChanged = false;
+    for (const { k, t, by } of rows) {
+      if (t === undefined || meta.current.get(k)?.t === t) continue;
+      meta.current.set(k, { t, by: by ?? null });
+      metaChanged = true;
+    }
+    if (metaChanged) setMetaVersion((n) => n + 1);
     for (const { k, v } of rows) {
       // Le modifiche locali non ancora confermate vincono su quello che arriva dal server.
       if (pending.current.has(k) || inFlight.current.has(k)) continue;
@@ -120,9 +146,13 @@ export function useSharedData() {
 
   const pull = useCallback(async () => {
     try {
-      const res = await api<{ now: number; rows: { k: string; v: string | null }[] }>(undefined, Math.max(0, since.current - OVERLAP_MS));
+      const res = await api<{ now: number; user?: string | null; rows: { k: string; v: string | null; t: number; by: string | null }[] }>(
+        undefined,
+        Math.max(0, since.current - OVERLAP_MS),
+      );
       const first = since.current === 0;
       since.current = res.now;
+      setUser(res.user ?? null);
       apply(res.rows);
       if (first) setEmpty(!res.rows.some((r) => r.v !== null));
       if (!pending.current.size && !inFlight.current.size) setStatus({ state: 'ok', at: Date.now() });
@@ -196,11 +226,16 @@ export function useSharedData() {
     };
   }, [pull, flush]);
 
-  /** Accesso con la password condivisa; poi si ricarica tutto. */
+  /** Accesso con nome e password condivisa; poi si ricarica tutto. */
   const login = useCallback(
-    async (password: string) => {
-      const res = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
+    async (name: string, password: string) => {
+      const res = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password }) });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'Accesso non riuscito');
+      try {
+        localStorage.setItem(LOGIN_NAME_KEY, name.trim());
+      } catch {
+        // senza localStorage il nome si riscrive la prossima volta
+      }
       since.current = 0;
       setStatus({ state: 'loading' });
       await pull();
@@ -220,5 +255,8 @@ export function useSharedData() {
     await pull();
   }, [pull, flush]);
 
-  return { data, setData, status, empty, login, logout, refresh };
+  /** Chi ha modificato per ultimo un record (es. `cell:2026-12:...`), se noto. */
+  const metaOf = useCallback((k: string) => meta.current.get(k), [metaVersion]);
+
+  return { data, setData, status, empty, login, logout, refresh, user, metaOf };
 }

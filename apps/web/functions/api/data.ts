@@ -1,14 +1,16 @@
 /**
  * Dati condivisi dell'app, come elenco di record chiave → JSON.
  *
- * GET  /api/data?since=<ms>  → record modificati dopo `since` (anche i cancellati, con v = null) e `now`.
+ * GET  /api/data?since=<ms>  → record modificati dopo `since` (anche i cancellati, con v = null), con chi li ha
+ *                              scritti (`by`), `now` e il nome di chi è collegato (`user`).
  * POST /api/data  { ops: [{ k, v }] }  → scrive i record (v = null cancella). Ultima scrittura vince, record per record.
  * Senza la password admin non si possono scrivere turni suggeriti (rigenerare il calendario) né assenze
  * di un mese dopo la scadenza, né bloccare/sbloccare un mese (lock:YYYY-MM) o cambiare il calendario di un mese bloccato:
  * risposta 403 { error: 'admin' }.
  * Segnalazioni (fb:<id>): chiunque le crea, modifica o cancella finché sono aperte; cambiare stato o nota,
  * o toccare una segnalazione chiusa, richiede l'admin.
- * Ogni scrittura finisce anche nella cronologia (kv_log), da cui si ripristina una versione precedente (vedi history.ts).
+ * Ogni scrittura finisce anche nella cronologia (kv_log), con il nome del login (who), da cui si ripristina una versione
+ * precedente (vedi history.ts).
  */
 import type { Env } from './_env';
 import { absenceDeadline, todayRome, validAdmin } from './_auth';
@@ -21,14 +23,19 @@ const json = (body: unknown, status = 200) =>
 const MAX_OPS = 2000;
 const MAX_VALUE = 20_000;
 
-export async function onRequestGet({ request, env }: Ctx) {
+/** Nome di chi è collegato, messo dal middleware. */
+export const userOf = (data: Record<string, unknown>) => (typeof data.user === 'string' ? data.user : null);
+
+export async function onRequestGet({ request, env, data }: Ctx) {
   const since = Number(new URL(request.url).searchParams.get('since') ?? 0) || 0;
   const now = Date.now();
-  const { results } = await env.DB.prepare('SELECT k, v, t FROM kv WHERE t > ?1').bind(since).all<{ k: string; v: string | null; t: number }>();
-  return json({ now, rows: results });
+  const { results } = await env.DB.prepare('SELECT k, v, t, by FROM kv WHERE t > ?1')
+    .bind(since)
+    .all<{ k: string; v: string | null; t: number; by: string | null }>();
+  return json({ now, user: userOf(data), rows: results });
 }
 
-export async function onRequestPost({ request, env }: Ctx) {
+export async function onRequestPost({ request, env, data }: Ctx) {
   let body: { ops?: { k: unknown; v: unknown }[] };
   try {
     body = await request.json();
@@ -46,7 +53,7 @@ export async function onRequestPost({ request, env }: Ctx) {
     if (blocked) return json({ error: 'admin', message: blocked }, 403);
   }
   const now = Date.now();
-  await writeOps(env, ops as { k: string; v: string | null }[], now);
+  await writeOps(env, ops as { k: string; v: string | null }[], now, null, userOf(data));
   return json({ now });
 }
 
@@ -98,11 +105,11 @@ async function feedbackAdminOnly(env: Env, ops: { k: string; v: string | null }[
 }
 
 /** Scrive i record in kv e nella cronologia, a blocchi (D1 limita le istruzioni per batch). */
-export async function writeOps(env: Env, ops: { k: string; v: string | null }[], now: number, note: string | null = null) {
-  const put = env.DB.prepare('INSERT INTO kv (k, v, t, by) VALUES (?1, ?2, ?3, NULL) ON CONFLICT (k) DO UPDATE SET v = excluded.v, t = excluded.t, by = excluded.by');
-  const log = env.DB.prepare('INSERT INTO kv_log (k, v, t, note) VALUES (?1, ?2, ?3, ?4)');
+export async function writeOps(env: Env, ops: { k: string; v: string | null }[], now: number, note: string | null, who: string | null) {
+  const put = env.DB.prepare('INSERT INTO kv (k, v, t, by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (k) DO UPDATE SET v = excluded.v, t = excluded.t, by = excluded.by');
+  const log = env.DB.prepare('INSERT INTO kv_log (k, v, t, note, who) VALUES (?1, ?2, ?3, ?4, ?5)');
   for (let i = 0; i < ops.length; i += 50) {
     const chunk = ops.slice(i, i + 50);
-    await env.DB.batch(chunk.flatMap((op) => [put.bind(op.k, op.v, now), log.bind(op.k, op.v, now, note)]));
+    await env.DB.batch(chunk.flatMap((op) => [put.bind(op.k, op.v, now, who), log.bind(op.k, op.v, now, note, who)]));
   }
 }

@@ -1,3 +1,4 @@
+import { loginName } from '../sync';
 import { Fragment, useMemo, useState } from 'react';
 import {
   COLUMNS,
@@ -24,7 +25,7 @@ import {
   type Year,
 } from '@medtools/engine';
 import { YEAR_LABEL, cellsToAssignments, engineInput, type Cell } from '../store';
-import { dayLabel, monthLabel, todayISO, type ViewProps } from '../format';
+import { dayLabel, monthLabel, shortWhen, todayISO, type ViewProps } from '../format';
 import { exportExcel } from '../exportExcel';
 import { exportPdf } from '../exportPdf';
 import { GROUP_ENDS, HEADER_DEPTH, headerRows } from '../calendarHeaders';
@@ -65,7 +66,7 @@ interface Issue {
 const ADMIN_NAME_KEY = 'medtools:adminName';
 function loadAdminName(): string {
   try {
-    return localStorage.getItem(ADMIN_NAME_KEY) ?? '';
+    return localStorage.getItem(ADMIN_NAME_KEY) || loginName();
   } catch {
     return '';
   }
@@ -77,10 +78,16 @@ function saveAdminName(name: string) {
     // senza localStorage il nome si richiede da capo la prossima volta
   }
 }
+/** "Ultima modifica: X, 30/11 21:14": la più recente tra quelle date (cella e nome della ruota comune). */
+function lastEdit(...metas: ({ t: number; by: string | null } | undefined)[]): string {
+  const m = metas.filter((x) => x !== undefined).sort((a, b) => b!.t - a!.t)[0];
+  if (!m) return '';
+  return `Ultima modifica: ${m.by ?? 'nome non registrato'}, ${shortWhen(m.t)}`;
+}
 const norm = (s: string) =>
   s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-export function CalendarView({ data, setData, month, requireAdmin }: ViewProps) {
+export function CalendarView({ data, setData, month, requireAdmin, metaOf }: ViewProps) {
   const [busy, setBusy] = useState(false);
   const [me, setMeState] = useState(loadMe);
   const setMe = (id: string) => {
@@ -499,7 +506,10 @@ Tutti potranno di nuovo modificare il calendario.`))
                             ? 'Regola: ruota comune (scrivi il nome). Uno specializzando messo qui conta come una notte'
                             : `Regola: ${pos.years.map((y) => YEAR_LABEL[y]).join(' / ')} anno${pos.ruotaFallback ? ', altrimenti ruota comune' : ''}`,
                       ...ws.map((w) => w.message),
-                    ].join('\n');
+                      lastEdit(metaOf(`cell:${month}:${k}`), secondNight ? metaOf(`ruota:${date}`) : undefined),
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
                     const groups = ([5, 4, 3] as const).map((y) => ({
                       y,
                       opts: active.filter(

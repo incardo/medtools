@@ -1,3 +1,4 @@
+import { loginName } from '../sync';
 import { useMemo, useState } from 'react';
 import type { Feedback, FeedbackKind, FeedbackStatus } from '../store';
 import type { ViewProps } from '../format';
@@ -7,7 +8,7 @@ import { loadMe } from './MyShifts';
 const NAME_KEY = 'medtools:fbName';
 function loadName(): string {
   try {
-    return localStorage.getItem(NAME_KEY) ?? '';
+    return localStorage.getItem(NAME_KEY) || loginName();
   } catch {
     return '';
   }

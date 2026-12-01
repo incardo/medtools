@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { monthsOfAcademicYear } from '@medtools/engine';
 import { browserData, initialComposition } from './store';
-import { useSharedData, type SyncStatus } from './sync';
+import { loginName, useSharedData, type SyncStatus } from './sync';
 import { useAdmin } from './admin';
 import { CalendarView } from './views/CalendarView';
 import { AvailabilityView } from './views/AvailabilityView';
@@ -10,7 +10,7 @@ import { OverviewView } from './views/OverviewView';
 import { ParamsView } from './views/ParamsView';
 import { RulesView } from './views/RulesView';
 import { FeedbackView } from './views/FeedbackView';
-import { monthLabel } from './format';
+import { defaultMonth, monthLabel } from './format';
 import { AvailabilityIcon, CalendarIcon, FeedbackIcon, OverviewIcon, ParamsIcon, PeopleIcon, RulesIcon } from './icons';
 
 const TABS = [
@@ -26,14 +26,20 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 export function App() {
-  const { data, setData, status, empty, login, logout, refresh } = useSharedData();
+  const { data, setData, status, empty, login, logout, refresh, user, metaOf } = useSharedData();
   const [tab, setTab] = useState<Tab>('calendario');
-  const [month, setMonth] = useState('2026-11');
   const months = data.academicYears.flatMap((a) => monthsOfAcademicYear(a.id));
+  // Si apre sul mese di oggi (tutte le schede usano lo stesso mese); quando arrivano gli anni dal server si ricontrolla.
+  const [month, setMonth] = useState(() => defaultMonth(months));
+  const [monthTouched, setMonthTouched] = useState(false);
+  const monthsKey = months.join(',');
+  useEffect(() => {
+    if (!monthTouched) setMonth(defaultMonth(months));
+  }, [monthsKey, monthTouched]);
   const connected = status.state !== 'login' && status.state !== 'blocked' && status.state !== 'loading';
   const { admin, requireAdmin, lock, prompt } = useAdmin(connected);
 
-  const props = { data, setData, month, admin, requireAdmin };
+  const props = { data, setData, month, admin, requireAdmin, user, metaOf };
   const openFeedback = Object.values(data.feedback ?? {}).filter((f) => f.status === 'open').length;
 
   return (
@@ -67,11 +73,19 @@ export function App() {
           </span>
         )}
         {status.state !== 'login' && status.state !== 'blocked' && (
-          <button className="link logout" onClick={logout} title="Esci da questo browser">
-            Esci
-          </button>
+          <span className="logout">
+            {user && <span className="muted" title="Il tuo nome viene registrato su ogni modifica">{user} · </span>}
+            <button className="link" onClick={logout} title="Esci da questo dispositivo (per entrare con un altro nome)">
+              Esci
+            </button>
+          </span>
         )}
-        <select className="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Mese">
+        <select className="month" value={month} onChange={(e) => {
+            setMonth(e.target.value);
+            setMonthTouched(true);
+          }}
+          aria-label="Mese"
+        >
           {months.map((m) => (
             <option key={m} value={m}>
               {monthLabel(m)}
@@ -144,7 +158,8 @@ function EmptyStart({ onLoad }: { onLoad: (d: ReturnType<typeof initialCompositi
   );
 }
 
-function Login({ onLogin }: { onLogin: (password: string) => Promise<void> }) {
+function Login({ onLogin }: { onLogin: (name: string, password: string) => Promise<void> }) {
+  const [name, setName] = useState(loginName);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -153,7 +168,7 @@ function Login({ onLogin }: { onLogin: (password: string) => Promise<void> }) {
     setBusy(true);
     setError('');
     try {
-      await onLogin(password);
+      await onLogin(name.trim(), password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Accesso non riuscito');
       setBusy(false);
@@ -162,9 +177,29 @@ function Login({ onLogin }: { onLogin: (password: string) => Promise<void> }) {
   return (
     <form className="login" onSubmit={submit}>
       <h2>Accesso</h2>
-      <p className="hint">Inserisci la password condivisa tra gli specializzandi. Resti collegato su questo browser per 30 giorni.</p>
-      <input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" />
-      <button className="primary" disabled={busy || !password}>
+      <p className="hint">
+        Scrivi il tuo nome e la password condivisa tra gli specializzandi. Il nome viene registrato su ogni modifica (calendario,
+        disponibilità, persone, parametri). Resti collegato su questo dispositivo finché non premi «Esci».
+      </p>
+      <input
+        name="username"
+        autoComplete="username"
+        autoFocus={!name}
+        maxLength={60}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Nome e cognome"
+      />
+      <input
+        type="password"
+        name="password"
+        autoFocus={!!name}
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Password"
+      />
+      <button className="primary" disabled={busy || !password || !name.trim()}>
         {busy ? 'Verifico…' : 'Entra'}
       </button>
       {error && <p className="login-error">{error}</p>}
