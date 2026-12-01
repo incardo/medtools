@@ -1,6 +1,7 @@
 import { addDays, isWeekend, weekday, weekendKey } from './dates';
 import { isFestivoFeriale } from './holidays';
-import type { Fascia, Family, Position, SlotCode, Year } from './types';
+import type { CoverGroup, Fascia, Family, Position, SlotCode, Year } from './types';
+import { coverGroupOf } from './types';
 
 export const SLOT_INFO: Record<SlotCode, { family: Family; fascia: Fascia; label: string; allDay?: boolean }> = {
   PS_ALTI_M: { family: 'PS_ALTI', fascia: 'M', label: 'PS alti M' },
@@ -240,3 +241,22 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
     years: d.years.filter((y) => yearCanCover(y, d.slot)),
   }));
 }
+
+/**
+ * Tipologie di turno (caselle della scheda Persone) che le regole danno a ogni anno di corso, da una settimana tipo:
+ * 'yes' di norma, 'end' solo dopo l'uscita del V anno (ultimi giorni di ottobre), assente = mai.
+ */
+export const YEAR_COVER_GROUPS: Record<Year, Partial<Record<CoverGroup, 'yes' | 'end'>>> = (() => {
+  const out: Record<Year, Partial<Record<CoverGroup, 'yes' | 'end'>>> = { 3: {}, 4: {}, 5: {} };
+  for (const vPresent of [true, false]) {
+    for (let i = 0; i < 7; i++) {
+      for (const pos of buildDemand(addDays('2026-11-02', i), { vPresent })) {
+        if (pos.manualOnly) continue;
+        const g = coverGroupOf(SLOT_INFO[pos.slot].family);
+        if (!g) continue;
+        for (const y of pos.years) out[y][g] ??= vPresent ? 'yes' : 'end';
+      }
+    }
+  }
+  return out;
+})();

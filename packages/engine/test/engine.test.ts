@@ -418,6 +418,39 @@ describe('motore', () => {
     expect(ws.find((w) => w.personId === 'alfa')?.level).toBe('warn');
   });
 
+  it('turni che copre (scheda Persone): chi copre solo OBI riceve solo OBI, senza farne più degli altri', () => {
+    const base = exampleInput();
+    const vIds = base.enrollments.filter((e) => e.year === 5).map((e) => e.personId);
+    const only = vIds[0];
+    const enrollments = base.enrollments.map((e) => (e.personId === only ? { ...e, covers: ['OBI' as const] } : e));
+    const r = suggestMonth({ ...base, enrollments });
+    const mine = r.assignments.filter((a) => a.who === only);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((a) => a.slot.startsWith('OBI'))).toBe(true);
+    expect(r.holes).toEqual([]);
+    // Non più OBI del V anno che ne fa di più tra gli altri, più un weekend di OBI (2 giorni × 2 turni).
+    const obi = (p: string) => r.assignments.filter((a) => a.who === p && a.slot.startsWith('OBI')).length;
+    const maxOthers = Math.max(...vIds.filter((p) => p !== only).map(obi));
+    expect(obi(only)).toBeLessThanOrEqual(maxOthers + 4);
+    // A mano resta possibile, con un avviso.
+    const ws = validate({ ...base, enrollments }, [{ date: '2026-11-04', slot: 'PS_NOTTE', idx: 0, who: only, source: 'manual' }]);
+    expect(ws.find((w) => w.personId === only && w.message.startsWith('Scheda Persone'))?.level).toBe('warn');
+  });
+
+  it('turni che copre: una casella tolta per un turno che il suo anno non fa non cambia il bilanciamento', () => {
+    const base = exampleInput();
+    const v = base.enrollments.find((e) => e.year === 5)!.personId;
+    const iii = base.enrollments.find((e) => e.year === 3)!.personId;
+    const enrollments = base.enrollments.map((e) =>
+      e.personId === v ? { ...e, covers: ['PS' as const, 'NOTTE' as const, 'OBI' as const] } : e.personId === iii ? { ...e, covers: ['PS' as const, 'PEDU' as const, 'AMB' as const] } : e,
+    );
+    const roster = makeRoster({ ...base, enrollments });
+    // V anno senza Ped Urg/Ambulatorio: non li fa mai. III anno senza notte: la fa solo dopo l'uscita del V anno.
+    expect(roster.restricted(v, '2026-11-10')).toBe(false);
+    expect(roster.restricted(iii, '2026-11-10')).toBe(false);
+    expect(roster.excludedFrom(iii, '2026-11-10', ['PS_NOTTE'])).toBe('non copre Notte PS');
+  });
+
   it('il calendario suggerito non ha errori di validazione', () => {
     const errors = validate(input, res.assignments).filter((w) => w.level === 'error');
     expect(errors).toEqual([]);

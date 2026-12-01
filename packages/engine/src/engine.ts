@@ -2,8 +2,8 @@ import { addDays, countWeekends, daysOfMonth, isWeekend, weekStart, weekday, wee
 import { Roster } from './roster';
 import { festivoWeekendPartners, isFestivoFeriale } from './holidays';
 import { SLOT_INFO, buildDemand, fasceOf, isPS, ruotaCanCover, yearCanCover } from './rules';
-import type { Assignment, EngineInput, EngineResult, ExtraHistory, Family, History, Position, SlotCode, Warning } from './types';
-import { ABSENCE_INFO, RUOTA, isPerson } from './types';
+import type { Assignment, EngineInput, EngineResult, ExtraHistory, Family, History, Position, SlotCode, Warning, Year } from './types';
+import { ABSENCE_INFO, RUOTA, coverGroupOf, isPerson } from './types';
 
 const BALANCED: Family[] = ['PS_ALTI', 'PS_AUTO', 'PS_VERDI', 'PS_NOTTE', 'OBI', 'PEDU', 'AMB'];
 
@@ -221,6 +221,27 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   const countOf = (p: string) =>
     (counts[p] ??= { ...ZERO, ...input.history[p] });
   const totalOf = (p: string) => BALANCED.reduce((s, f) => s + countOf(p)[f], 0);
+  // Chi nel mese copre tutte le tipologie, per anno di corso: il riferimento per chi ne copre solo alcune.
+  const fullCover = new Map<Year, string[]>();
+  for (const day of demand) {
+    const date = day[0]?.date;
+    if (!date) continue;
+    for (const { person, year } of roster.activeOn(date)) {
+      const list = fullCover.get(year) ?? [];
+      if (!roster.restricted(person.id, date) && !list.includes(person.id)) fullCover.set(year, [...list, person.id]);
+    }
+  }
+  // Media dei turni totali per anno di corso, tra chi copre tutte le tipologie (ricalcolata dopo ogni assegnazione).
+  let version = 0;
+  const meanCache = new Map<Year, [number, number]>();
+  const meanTotal = (year: Year): number => {
+    const c = meanCache.get(year);
+    if (c && c[0] === version) return c[1];
+    const ids = fullCover.get(year) ?? [];
+    const m = ids.length ? ids.reduce((s, p) => s + totalOf(p), 0) / ids.length : 0;
+    meanCache.set(year, [version, m]);
+    return m;
+  };
   const extra = input.extraHistory ?? {};
   const weekendDays = new Map<string, Set<string>>();
   const weekendOf = (p: string) => (extra[p]?.weekend ?? 0) + (weekendDays.get(p)?.size ?? 0);
@@ -231,6 +252,7 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   const monthObi: Record<string, number> = {};
   const obiWeekendsOf = (p: string) => (extra[p]?.obiWeekends ?? 0) + (monthObi[p] ?? 0);
   const bump = (p: string, slot: SlotCode, date: string) => {
+    version++;
     countOf(p)[SLOT_INFO[slot].family]++;
     if (isWeekend(date)) weekendDays.set(p, (weekendDays.get(p) ?? new Set()).add(date));
     if (isFestivoFeriale(date)) festivoDays.set(p, (festivoDays.get(p) ?? new Set()).add(date));
@@ -244,7 +266,7 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
     if (!year || !pos.years.includes(year)) return false;
     const slots = [pos.slot, ...pos.alsoSlots];
     if (roster.unavailableForSlots(p, pos.date, slots)) return false;
-    if (roster.excludedFrom(p, slots)) return false;
+    if (roster.excludedFrom(p, pos.date, slots)) return false;
     if (board.slots(p, pos.date).length) return false;
     if (board.slots(p, addDays(pos.date, -1)).includes('PS_NOTTE')) return false;
     if (pos.slot === 'PS_NOTTE' && board.slots(p, addDays(pos.date, 1)).length) return false;
@@ -282,7 +304,9 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   };
 
   const score = (p: string, pos: Position): number => {
-    let s = countOf(p)[SLOT_INFO[pos.slot].family] * WEIGHTS.family + totalOf(p) * WEIGHTS.total;
+    // Chi copre solo alcune tipologie (scheda Persone) non si confronta sul totale: vale la media degli altri del suo anno.
+    const total = roster.restricted(p, pos.date) ? meanTotal(roster.yearOf(p, pos.date)!) : totalOf(p);
+    let s = countOf(p)[SLOT_INFO[pos.slot].family] * WEIGHTS.family + total * WEIGHTS.total;
     if (isWeekend(pos.date)) s += weekendOf(p) * WEIGHTS.weekend;
     if (pos.slot === 'PS_NOTTE') s += countOf(p).PS_NOTTE * WEIGHTS.night;
     if (isFestivoFeriale(pos.date)) s += festiviOf(p) * WEIGHTS.festivo;
@@ -400,7 +424,7 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
     if (pos.manualOnly || !isWeekend(pos.date)) continue;
     const slots = [pos.slot, ...pos.alsoSlots];
     for (const { person, year } of roster.activeOn(pos.date)) {
-      if (pos.years.includes(year) && !roster.unavailableForSlots(person.id, pos.date, slots) && !roster.excludedFrom(person.id, slots))
+      if (pos.years.includes(year) && !roster.unavailableForSlots(person.id, pos.date, slots) && !roster.excludedFrom(person.id, pos.date, slots))
         weekendEligible.add(person.id);
     }
   }
@@ -415,11 +439,14 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   const lastDay = demand[demand.length - 1][0].date;
   for (const year of [3, 4, 5]) {
     const ids = roster.activeOn(lastDay).filter((x) => x.year === year).map((x) => x.person.id);
-    spread += variance(ids.map(totalOf)) * COST.spreadTotal;
-    spread += variance(ids.map(weekendOf)) * COST.spreadWeekend;
-    spread += variance(ids.map(festiviOf)) * COST.spreadFestivi;
-    for (const f of BALANCED) spread += variance(ids.map((p) => countOf(p)[f])) * COST.spreadFamily;
-    spread += variance(ids.map((p) => countOf(p).PS_NOTTE)) * COST.spreadNight;
+    // Chi copre solo alcune tipologie si bilancia solo su quelle, non sul totale, sui weekend e sui festivi.
+    const full = ids.filter((p) => !roster.restricted(p, lastDay));
+    const covering = (f: Family) => ids.filter((p) => roster.coversOn(p, lastDay).includes(coverGroupOf(f)!));
+    spread += variance(full.map(totalOf)) * COST.spreadTotal;
+    spread += variance(full.map(weekendOf)) * COST.spreadWeekend;
+    spread += variance(full.map(festiviOf)) * COST.spreadFestivi;
+    for (const f of BALANCED) spread += variance(covering(f).map((p) => countOf(p)[f])) * COST.spreadFamily;
+    spread += variance(covering('PS_NOTTE').map((p) => countOf(p).PS_NOTTE)) * COST.spreadNight;
   }
   return { assignments: out, holes, cost:
       holes.length * COST.hole +
@@ -504,8 +531,8 @@ export function validate(input: EngineInput, assignments: Assignment[]): Warning
           : `Non disponibile: esame del ${['', '', '', 'III', 'IV', 'V'][year]} anno`,
       );
     }
-    const excluded = roster.excludedFrom(a.who, [a.slot]);
-    if (excluded) w(a.source === 'manual' ? 'warn' : 'error', `Eccezione personale: ${excluded}`);
+    const excluded = roster.excludedFrom(a.who, a.date, [a.slot]);
+    if (excluded) w(a.source === 'manual' ? 'warn' : 'error', `Scheda Persone: ${excluded}`);
     // Più turni nello stesso giorno. Stessa fascia (es. PS M e Ped Urg M): errore, la persona non può essere in due posti.
     // Notte e turno di giorno: avviso. Mattina e pomeriggio in posti diversi: avviso leggero. Il 12h previsto non si segnala.
     const sameDay = byPersonDay.get(`${a.who}|${a.date}`) ?? [];

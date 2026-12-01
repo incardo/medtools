@@ -38,9 +38,9 @@ Le persone sono un'**anagrafica unica**, non una lista fissa per anno. Ogni pers
 - un periodo di **attività** (`attivo dal` / `attivo fino al`), così si può aggiungere qualcuno a metà anno o farlo uscire prima, senza toccare i mesi già chiusi. **[detto]** (flessibilità) / **[assunzione]** (forma con date)
 - anche **più periodi** nello stesso anno, per chi esce e rientra (27/11/2026) **[detto]**: una riga per persona nella scheda Persone, con "+ periodo" per il rientro e un avviso se due periodi si sovrappongono. Ogni periodo è un'iscrizione (`Enrollment`); l'anno di corso vale per tutti i periodi dell'anno.
 - l'eventuale interesse a coprire **Bambi** (turno facoltativo, vedi sezione 4);
-- l'eventuale esclusione dall'**OBI** (`noObi`, casella "No OBI" nella scheda Persone): il motore non le assegna turni di OBI; a mano resta possibile, con un avviso. **[detto]** (10/10/2026)
+- per **ogni periodo**, i **turni che copre** (01/12/2026) **[detto]**: caselle PS giorno (alti, verdi, autonomo), Notte PS, OBI, Ped Urg, Ambulatorio; ✓ = coperto, **di default tutte**. Il motore assegna solo le tipologie spuntate; a mano resta possibile, con un avviso ("Scheda Persone: non copre …"). Le caselle restringono soltanto: valgono prima le regole dell'anno di corso (le tipologie mai previste per l'anno mostrano "—"). Chi ha caselle tolte si bilancia con il suo anno **solo sui tipi che copre**, non su totale, weekend e festivi (nel punteggio, al posto del suo totale vale la media di chi copre tutto). La composizione mostra per ogni anno "Coprono: …". In codice: `Enrollment.covers`, `COVER_GROUPS`, `coversOf` (`packages/engine/src/types.ts`), `Roster.coversOn`/`restricted`/`excludedFrom`. Sostituisce la vecchia casella "No OBI" (`Person.noObi`), che vale ancora come OBI tolto finché non si tocca una casella della persona.
 
-Ognuno segue le regole del proprio anno di corso; l'unica **eccezione personale** è l'esclusione dall'OBI. **[detto]** (10/10/2026)
+Ognuno segue le regole del proprio anno di corso; l'unica **eccezione personale** sono i turni che copre. **[detto]** (01/12/2026)
 
 Il motore assegna una persona solo nei giorni in cui è attiva. Chi entra a metà anno parte con il **conteggio da zero**: non viene messo in pari con gli altri. **[detto]**
 

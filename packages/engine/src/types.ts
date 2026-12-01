@@ -77,17 +77,44 @@ export interface Person {
   id: string;
   name: string;
   bambiInterest: boolean;
-  /** Eccezione personale: non riceve turni di OBI. */
+  /**
+   * Vecchia casella "No OBI" (prima dei turni per periodo): vale come OBI non spuntato nei periodi senza `covers`.
+   * La scheda Persone la toglie appena si modifica una casella della persona.
+   */
   noObi?: boolean;
 }
 
-/** Una riga per persona per anno di specializzazione. */
+/** Tipologie di turno che una persona può coprire in un periodo (caselle della scheda Persone). */
+export type CoverGroup = 'PS' | 'NOTTE' | 'OBI' | 'PEDU' | 'AMB';
+
+export const COVER_GROUPS: { id: CoverGroup; label: string; title: string; families: Family[] }[] = [
+  { id: 'PS', label: 'PS giorno', title: 'PS di giorno: alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend)', families: ['PS_ALTI', 'PS_VERDI', 'PS_AUTO'] },
+  { id: 'NOTTE', label: 'Notte PS', title: 'Notti in PS (anche il secondo posto)', families: ['PS_NOTTE'] },
+  { id: 'OBI', label: 'OBI', title: 'OBI mattina e pomeriggio, compreso il weekend di OBI', families: ['OBI'] },
+  { id: 'PEDU', label: 'Ped Urg', title: 'Pediatria Urgenza, compreso il blocco del weekend', families: ['PEDU'] },
+  { id: 'AMB', label: 'Ambulatorio', title: 'Ambulatorio (giovedì e venerdì)', families: ['AMB'] },
+];
+
+export const ALL_COVERS: CoverGroup[] = COVER_GROUPS.map((g) => g.id);
+
+/** Tipologia di un tipo di turno, o null se non dipende dalle caselle (Bambi, reparti facoltativi). */
+export const coverGroupOf = (f: Family): CoverGroup | null => COVER_GROUPS.find((g) => g.families.includes(f))?.id ?? null;
+
+/** Turni coperti in un periodo: senza `covers` tutti, tranne l'OBI per chi aveva la vecchia casella "No OBI". */
+export function coversOf(person: Person | undefined, e: Enrollment): CoverGroup[] {
+  if (e.covers) return e.covers;
+  return person?.noObi ? ALL_COVERS.filter((g) => g !== 'OBI') : ALL_COVERS;
+}
+
+/** Una riga per persona per periodo di attività nell'anno di specializzazione. */
 export interface Enrollment {
   personId: string;
   academicYear: string; // es. "2026/27"
   year: Year;
   activeFrom: string; // YYYY-MM-DD
   activeTo?: string; // YYYY-MM-DD incluso
+  /** Tipologie di turno che il motore può assegnare in questo periodo; assente = tutte. */
+  covers?: CoverGroup[];
 }
 
 export interface AcademicYear {

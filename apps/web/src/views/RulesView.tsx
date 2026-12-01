@@ -216,8 +216,9 @@ export function RulesView({ data, month }: ViewProps) {
           nessuno dell'anno previsto è disponibile, dal lunedì al venerdì va la ruota comune.
         </li>
         <li>
-          <b>Eccezioni personali</b>: nella scheda Persone si può togliere l'<b>OBI</b> a una persona; il motore non glielo assegna (a mano
-          resta possibile, con un avviso).
+          <b>Turni che copre</b>: nella scheda Persone, per ogni periodo di attività, le caselle indicano le tipologie (PS giorno, Notte
+          PS, OBI, Ped Urg, Ambulatorio) che la persona copre; di default tutte. Il motore assegna solo quelle (a mano resta possibile,
+          con un avviso) e bilancia la persona con il suo anno solo su quelle, non sul totale, sui weekend e sui festivi.
         </li>
         <li>
           <b>Reparti facoltativi</b> (Ortopedia, Radiologia, Anestesia, Chirurgia), dal lunedì al venerdì, tutto il giorno: V o IV anno, a

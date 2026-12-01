@@ -1200,7 +1200,8 @@ section > p.banner {
   padding: 8px;
   resize: vertical;
 }
-.fb-help {
+.fb-help,
+.help-box {
   margin-bottom: 14px;
   padding: 10px 14px;
   background: var(--mine-bg);
@@ -1209,11 +1210,13 @@ section > p.banner {
   border-radius: var(--radius);
   font-size: var(--fs-md);
 }
-.fb-help ul {
+.fb-help ul,
+.help-box ul {
   margin: 6px 0 8px;
   padding-left: 18px;
 }
-.fb-help li + li {
+.fb-help li + li,
+.help-box li + li {
   margin-top: 3px;
 }
 .fb-form {
@@ -1356,5 +1359,55 @@ button.link.danger-link {
 .period-err {
   color: var(--err);
   font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* Persone: turni che copre, una riga per periodo */
+.help-box {
+  white-space: normal;
+  max-width: 1100px;
+}
+.people thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.people thead th {
+  position: static;
+  vertical-align: middle;
+}
+.people thead tr:last-child th,
+.people thead th[rowspan='2'] {
+  border-bottom: 2px solid var(--muted);
+}
+.people th.covers-head {
+  background: var(--mine-bg);
+}
+.people th.cover-col {
+  text-align: center;
+  background: var(--mine-bg);
+}
+.people td.cover-cell {
+  text-align: center;
+}
+.people td.cover-cell.rare {
+  background: rgba(128, 128, 128, 0.15);
+}
+.people td.cover-cell.off {
+  background: rgba(200, 60, 60, 0.12);
+}
+.people td[rowspan] {
+  vertical-align: top;
+}
+.people tr.cont > td {
+  border-top: 1px dashed var(--border);
+}
+.comp-covers {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.comp-covers .less {
+  color: var(--err);
   font-weight: 600;
 }

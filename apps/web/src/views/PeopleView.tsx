@@ -1,5 +1,16 @@
 import { useMemo, useState } from 'react';
-import { addDays, makeRoster, type AcademicYear, type Enrollment, type Year } from '@medtools/engine';
+import {
+  ALL_COVERS,
+  COVER_GROUPS,
+  YEAR_COVER_GROUPS,
+  addDays,
+  coversOf,
+  makeRoster,
+  type AcademicYear,
+  type CoverGroup,
+  type Enrollment,
+  type Year,
+} from '@medtools/engine';
 import { YEAR_LABEL, academicYearFor, engineInput, newId } from '../store';
 import { todayISO, type ViewProps } from '../format';
 
@@ -15,7 +26,8 @@ export function PeopleView({ data, setData, month }: ViewProps) {
   const today = todayISO();
   const [refDate, setRefDate] = useState(today >= ay.start && today <= ay.end ? today : firstDay);
   const roster = useMemo(() => makeRoster(engineInput(data, month)), [data, month]);
-  const composition = roster.activeOn(refDate < ay.start || refDate > ay.end ? firstDay : refDate);
+  const compDate = refDate < ay.start || refDate > ay.end ? firstDay : refDate;
+  const composition = roster.activeOn(compDate);
 
   const [name, setName] = useState('');
   const [year, setYear] = useState<Year>(3);
@@ -51,6 +63,26 @@ export function PeopleView({ data, setData, month }: ViewProps) {
       ...d,
       enrollments: d.enrollments.map((x) => (x.personId === personId && x.academicYear === ay.id ? { ...x, year: y } : x)),
     }));
+
+  /**
+   * Spunta o toglie una tipologia in un periodo. La prima volta la vecchia casella "No OBI" della persona diventa
+   * l'OBI non spuntato in tutti i suoi periodi, poi si toglie. Con tutte spuntate si torna al default (nessun campo).
+   */
+  const toggleCover = (e: Enrollment, g: CoverGroup, on: boolean) =>
+    setData((d) => {
+      const person = d.people.find((x) => x.id === e.personId);
+      const enrollments = d.enrollments.map((x) => {
+        if (x.personId !== e.personId) return x;
+        let covers = coversOf(person, x);
+        if (same(x, e)) covers = on ? [...covers, g] : covers.filter((c) => c !== g);
+        else if (!person?.noObi) return x;
+        const sorted = ALL_COVERS.filter((c) => covers.includes(c));
+        const { covers: _old, ...rest } = x;
+        return sorted.length === ALL_COVERS.length ? rest : { ...rest, covers: sorted };
+      });
+      const people = person?.noObi ? d.people.map((x) => (x.id === person.id ? { ...x, noObi: undefined } : x)) : d.people;
+      return { ...d, people, enrollments };
+    });
 
   const setFromOf = (e: Enrollment, activeFrom: string) => {
     if (enrolledThisYear.some((x) => x.personId === e.personId && x.activeFrom === activeFrom && !same(x, e))) {
@@ -131,6 +163,20 @@ export function PeopleView({ data, setData, month }: ViewProps) {
                 ))}
                 {!list.length && <li className="muted">nessuno</li>}
               </ul>
+              {list.length > 0 && (
+                <div className="comp-covers" title="Quante persone coprono ogni tipologia di turno (caselle «Turni che copre»)">
+                  Coprono:{' '}
+                  {COVER_GROUPS.filter((g) => YEAR_COVER_GROUPS[y][g.id] === 'yes').map((g, k) => {
+                    const c = list.filter((x) => roster.coversOn(x.person.id, compDate).includes(g.id)).length;
+                    return (
+                      <span key={g.id} className={c < list.length ? 'less' : ''}>
+                        {k > 0 && ' · '}
+                        {g.label} {c}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
@@ -143,45 +189,107 @@ export function PeopleView({ data, setData, month }: ViewProps) {
       </div>
 
       <h3>Iscritti all'anno {ay.id}</h3>
+      <div className="help-box">
+        <b>Turni che copre: come funzionano le caselle</b>
+        <ul>
+          <li>
+            Ogni <b>periodo di attività</b> ha le sue caselle. La spunta <b>✓</b> indica i turni che la persona <b>copre</b> in quel periodo:
+            quando premi <i>Genera suggerimenti</i> il motore le assegna <b>solo</b> turni delle tipologie spuntate. Esempio: con solo{' '}
+            <i>OBI</i> spuntato, la persona riceve solo turni di OBI (compreso il weekend di OBI), mai PS o notti.
+          </li>
+          <li>
+            <b>Di default sono tutte spuntate</b>: la persona copre tutti i turni previsti per il suo anno di corso. Togliendo una spunta
+            si toglie quella tipologia; rimettendole tutte si torna al default.
+          </li>
+          <li>
+            Le caselle possono solo <b>restringere</b>, non aggiungere: valgono sempre prima le <b>regole del suo anno di corso</b> (scheda
+            Regole). Per questo ogni anno mostra solo le caselle dei turni che le regole gli danno; dove c'è «—» quell'anno non copre mai
+            quel turno (es. il III anno non fa OBI). Le caselle su fondo grigio riguardano turni che quell'anno copre solo negli ultimi
+            giorni di ottobre, quando il V anno è già uscito.
+          </li>
+          <li>
+            Le tipologie: <b>PS giorno</b> = alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend); <b>Notte PS</b> = tutte le
+            notti, anche il secondo posto; <b>OBI</b>; <b>Ped Urg</b>, compreso il blocco del weekend; <b>Ambulatorio</b>. Bambi dipende
+            solo dalla colonna «Bambi»; i reparti facoltativi si assegnano solo a mano.
+          </li>
+          <li>
+            <b>A mano</b>, nel Calendario, si può comunque mettere la persona in qualsiasi turno: compare un avviso «Scheda Persone: non
+            copre …», non un blocco.
+          </li>
+          <li>
+            <b>Bilanciamento</b>: chi ha almeno una casella tolta viene confrontato con gli altri del suo anno <b>solo sui turni che copre</b>{' '}
+            (es. sul numero di OBI), non sul totale dei turni, sui giorni di weekend e sui festivi. Farà quindi in genere meno turni in
+            totale, ma non riceverà più OBI degli altri per «recuperare». Valgono comunque tutte le altre regole (smonti, una notte a
+            settimana, tetto di weekend, indisponibilità).
+          </li>
+          <li>
+            I <b>collegamenti del weekend</b> (notte di venerdì → domenica agli alti, sabato agli alti → notte di domenica, blocco Ped Urg)
+            saltano se la persona non copre uno dei due turni: quel posto va a un altro del suo anno.
+          </li>
+          <li>
+            <b>Attenzione ai posti scoperti</b>: se tante persone dello stesso anno tolgono la stessa casella, il motore può non trovare
+            nessuno. Nella composizione qui sopra, sotto ogni anno, «Coprono» dice quante persone coprono ogni tipologia alla data scelta.
+          </li>
+        </ul>
+      </div>
       <div className="table-wrap">
         <table className="people">
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>Anno</th>
-              <th title="Uno o più periodi: dal giorno → fino al giorno (incluso)">Periodi di attività</th>
-              <th>Bambi</th>
-              <th title="Eccezione personale: il motore non le assegna turni di OBI">No OBI</th>
-              <th></th>
+              <th rowSpan={2}>Nome</th>
+              <th rowSpan={2}>Anno</th>
+              <th rowSpan={2} title="Uno o più periodi: dal giorno → fino al giorno (incluso)">
+                Periodo di attività
+              </th>
+              <th colSpan={COVER_GROUPS.length} className="group covers-head">
+                Turni che copre in questo periodo (✓ = il motore può assegnarli)
+              </th>
+              <th rowSpan={2}>Bambi</th>
+              <th rowSpan={2}></th>
+            </tr>
+            <tr>
+              {COVER_GROUPS.map((g) => (
+                <th key={g.id} className="cover-col" title={g.title}>
+                  {g.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {personRows.map(({ person: p, periods, year: y }, i) => {
-              // Riga del colore dell'anno di corso, con una linea più spessa quando cambia l'anno.
+            {personRows.flatMap(({ person: p, periods, year: y }, i) => {
+              // Righe del colore dell'anno di corso, con una linea più spessa quando cambia l'anno.
               const sep = i > 0 && personRows[i - 1].year !== y ? ' sep' : '';
               const overlap = periods.some((e, j) => j > 0 && (!periods[j - 1].activeTo || e.activeFrom <= periods[j - 1].activeTo!));
-              return (
-                <tr key={p.id} className={`y${y}${sep}`}>
-                  <td>
-                    <input
-                      value={p.name}
-                      onChange={(ev) =>
-                        setData((d) => ({ ...d, people: d.people.map((x) => (x.id === p.id ? { ...x, name: ev.target.value } : x)) }))
-                      }
-                    />
-                  </td>
-                  <td>
-                    <select value={y} onChange={(ev) => setYearOf(p.id, Number(ev.target.value) as Year)}>
-                      {([3, 4, 5] as const).map((yy) => (
-                        <option key={yy} value={yy}>
-                          {YEAR_LABEL[yy]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="periods">
-                    {periods.map((e) => (
-                      <div key={e.activeFrom} className="period-row">
+              const n = periods.length;
+              // Una riga per periodo: nome, anno, Bambi e "Togli" valgono per tutta la persona.
+              return periods.map((e, j) => {
+                const covers = coversOf(p, e);
+                const last = j === n - 1;
+                return (
+                  <tr key={`${p.id}|${e.activeFrom}`} className={`y${y}${j === 0 ? sep : ' cont'}`}>
+                    {j === 0 && (
+                      <>
+                        <td rowSpan={n}>
+                          <input
+                            value={p.name}
+                            onChange={(ev) =>
+                              setData((d) => ({ ...d, people: d.people.map((x) => (x.id === p.id ? { ...x, name: ev.target.value } : x)) }))
+                            }
+                          />
+                        </td>
+                        <td rowSpan={n}>
+                          <select value={y} onChange={(ev) => setYearOf(p.id, Number(ev.target.value) as Year)}>
+                            {([3, 4, 5] as const).map((yy) => (
+                              <option key={yy} value={yy}>
+                                {YEAR_LABEL[yy]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </>
+                    )}
+                    <td className="periods">
+                      <div className="period-row">
                         <input
                           type="date"
                           aria-label="Attivo dal"
@@ -196,7 +304,7 @@ export function PeopleView({ data, setData, month }: ViewProps) {
                           value={e.activeTo ?? ''}
                           onChange={(ev) => updateEnrollment(e, { activeTo: ev.target.value || undefined })}
                         />
-                        {periods.length > 1 && (
+                        {n > 1 && (
                           <button
                             className="link danger-link"
                             title="Togli questo periodo"
@@ -206,50 +314,67 @@ export function PeopleView({ data, setData, month }: ViewProps) {
                           </button>
                         )}
                       </div>
-                    ))}
-                    <button className="link" onClick={() => addPeriod(p.id, y, periods)} title="Rientro dopo un'uscita: nuovo periodo di attività">
-                      + periodo
-                    </button>
-                    {overlap && <div className="period-err">Periodi sovrapposti: correggi le date.</div>}
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={p.bambiInterest}
-                      onChange={(ev) =>
-                        setData((d) => ({
-                          ...d,
-                          people: d.people.map((x) => (x.id === p.id ? { ...x, bambiInterest: ev.target.checked } : x)),
-                        }))
-                      }
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      title="Eccezione personale: il motore non le assegna turni di OBI"
-                      checked={!!p.noObi}
-                      onChange={(ev) =>
-                        setData((d) => ({
-                          ...d,
-                          people: d.people.map((x) => (x.id === p.id ? { ...x, noObi: ev.target.checked || undefined } : x)),
-                        }))
-                      }
-                    />
-                  </td>
-                  <td className="actions">
-                    <button
-                      className="danger"
-                      onClick={() => {
-                        if (confirm(`Togliere ${p.name} dall'anno ${ay.id}? I turni già assegnati restano nel calendario.`))
-                          setData((d) => ({ ...d, enrollments: d.enrollments.filter((x) => !(x.personId === p.id && x.academicYear === ay.id)) }));
-                      }}
-                    >
-                      Togli
-                    </button>
-                  </td>
-                </tr>
-              );
+                      {last && (
+                        <button className="link" onClick={() => addPeriod(p.id, y, periods)} title="Rientro dopo un'uscita: nuovo periodo di attività">
+                          + periodo
+                        </button>
+                      )}
+                      {last && overlap && <div className="period-err">Periodi sovrapposti: correggi le date.</div>}
+                    </td>
+                    {COVER_GROUPS.map((g) => {
+                      const rule = YEAR_COVER_GROUPS[y][g.id];
+                      if (!rule)
+                        return (
+                          <td key={g.id} className="cover-cell muted" title={`Il ${YEAR_LABEL[y]} anno non copre mai questo turno`}>
+                            —
+                          </td>
+                        );
+                      const on = covers.includes(g.id);
+                      return (
+                        <td key={g.id} className={`cover-cell${rule === 'end' ? ' rare' : ''}${on ? '' : ' off'}`}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            title={
+                              (on ? `Copre: ${g.title}` : `Non copre: ${g.title}`) +
+                              (rule === 'end' ? `. Per il ${YEAR_LABEL[y]} anno solo negli ultimi giorni di ottobre.` : '')
+                            }
+                            onChange={(ev) => toggleCover(e, g.id, ev.target.checked)}
+                          />
+                        </td>
+                      );
+                    })}
+                    {j === 0 && (
+                      <>
+                        <td rowSpan={n}>
+                          <input
+                            type="checkbox"
+                            title="Interessata a coprire Bambi (facoltativo)"
+                            checked={p.bambiInterest}
+                            onChange={(ev) =>
+                              setData((d) => ({
+                                ...d,
+                                people: d.people.map((x) => (x.id === p.id ? { ...x, bambiInterest: ev.target.checked } : x)),
+                              }))
+                            }
+                          />
+                        </td>
+                        <td rowSpan={n}>
+                          <button
+                            className="danger"
+                            onClick={() => {
+                              if (confirm(`Togliere ${p.name} dall'anno ${ay.id}? I turni già assegnati restano nel calendario.`))
+                                setData((d) => ({ ...d, enrollments: d.enrollments.filter((x) => !(x.personId === p.id && x.academicYear === ay.id)) }));
+                            }}
+                          >
+                            Togli
+                          </button>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                );
+              });
             })}
           </tbody>
         </table>

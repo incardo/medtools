@@ -566,7 +566,7 @@ Tutti potranno di nuovo modificare il calendario.`))
                                   {opts
                                     .map(({ person }) => {
                                       const why =
-                                        roster.unavailableForSlots(person.id, date, [col.slot]) ?? roster.excludedFrom(person.id, [col.slot]);
+                                        roster.unavailableForSlots(person.id, date, [col.slot]) ?? roster.excludedFrom(person.id, date, [col.slot]);
                                       // Già in turno quel giorno (escluso questo posto, anche se da 12h): stessa fascia = errore, va in fondo.
                                       const busyNow = (shiftsOf.get(`${person.id}|${date}`) ?? []).filter(
                                         (o) => !(o.idx === (main?.idx ?? col.idx) && mySlots.includes(o.slot)),
