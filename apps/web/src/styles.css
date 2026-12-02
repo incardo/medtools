@@ -1411,3 +1411,217 @@ button.link.danger-link {
   color: var(--err);
   font-weight: 600;
 }
+
+/* Calendario compatto: tutto il mese in una schermata. Il nome si legge nell'etichetta,
+   il menu a tendina (trasparente) copre la cella e si apre con un clic. */
+.cal.compact thead th {
+  white-space: normal;
+  font-size: var(--fs-xs);
+  line-height: 1.15;
+  padding: 2px 3px;
+}
+.cal.compact th.day {
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+}
+.cal.compact td.cell {
+  position: relative;
+  min-width: 76px;
+  height: 20px;
+  padding: 0;
+}
+/* Lo spazio in più va alle celle, non alla colonna dei giorni */
+.cal.compact thead th.sticky {
+  width: 1%;
+}
+.table-wrap.cal-wrap {
+  max-height: calc(100vh - 110px);
+  max-height: calc(100dvh - 110px);
+}
+.cal.compact td.cell .cell-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+.cal.compact td.cell select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cal.compact td.cell select:disabled {
+  opacity: 0;
+  cursor: default;
+}
+.cal.compact td.cell:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cal.compact td.manual .cell-label {
+  font-weight: 700;
+}
+.cal.compact td.manual::after {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  margin: 0;
+  font-size: 9px;
+  line-height: 1;
+  pointer-events: none;
+}
+/* Ruota comune con il nome: casella del nome a sinistra, menu sulla freccia a destra */
+.cal.compact td.has-input input.ruota-name {
+  width: calc(100% - 14px);
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+.cal.compact td.has-input select {
+  left: auto;
+  width: 14px;
+}
+.cal.compact td.has-input .cell-caret {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  line-height: 20px;
+  font-size: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.cal.compact td.has-input.manual::after {
+  content: none;
+}
+
+/* Importa da Excel: anteprima */
+.modal.import {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  padding: 20px 24px;
+  width: min(860px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal.import h2,
+.modal.import h3,
+.modal.import p {
+  margin: 0;
+}
+.modal.import h3 {
+  font-size: var(--fs-lg);
+  margin-top: 6px;
+}
+.import-problems {
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.import-names td {
+  padding: 3px 8px;
+}
+.import-names select {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.import-changes {
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.import-changes table {
+  width: 100%;
+  font-size: var(--fs-md);
+}
+
+/* Vista compatta: giorno stretto e disponibili su una riga sola, colorati per anno */
+.cal.compact th.day {
+  padding: 0 3px;
+  font-size: var(--fs-xs);
+}
+.cal.compact th.day .dow {
+  font-size: 10px;
+}
+.cal.compact thead th.sticky {
+  padding: 2px;
+}
+.cal.compact th.free-head,
+.cal.compact td.free {
+  min-width: 0;
+  max-width: none;
+}
+.cal.compact td.free {
+  white-space: nowrap;
+  line-height: 18px;
+  padding: 0 3px;
+  font-size: var(--fs-xs);
+}
+.cal.compact .free-chip {
+  margin: 0 2px 0 0;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+.cal.compact .free-chip.y5 {
+  background: var(--y5);
+}
+.cal.compact .free-chip.y4 {
+  background: var(--y4);
+}
+.cal.compact .free-chip.y3 {
+  background: var(--y3);
+}
+
+/* Vista compatta: colonna dei disponibili chiusa (numeri per anno) o aperta */
+.free-toggle {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.free-toggle small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.cal.compact td.free.closed {
+  cursor: pointer;
+  text-align: center;
+}
+.free-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 2px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-weight: 600;
+}
+.free-count.y5 {
+  background: var(--y5);
+}
+.free-count.y4 {
+  background: var(--y4);
+}
+.free-count.y3 {
+  background: var(--y3);
+}
+.free-count.zero {
+  background: transparent;
+  color: var(--err);
+}

@@ -148,7 +148,7 @@ export function MyShifts({ data, month, roster, assignments, me, setMe }: Props)
   };
 
   return (
-    <details className="mine-panel" open>
+    <details className="mine-panel" open={!!me}>
       <summary>
         <strong>I miei turni</strong>
         <span className="muted"> · {monthLabel(month)}</span>

@@ -1,5 +1,5 @@
 import { loginName } from '../sync';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import {
   COLUMNS,
   EXTERNAL,
@@ -28,11 +28,15 @@ import { YEAR_LABEL, cellsToAssignments, engineInput, type Cell } from '../store
 import { dayLabel, monthLabel, shortWhen, todayISO, type ViewProps } from '../format';
 import { exportExcel } from '../exportExcel';
 import { exportPdf } from '../exportPdf';
-import { GROUP_ENDS, HEADER_DEPTH, headerRows } from '../calendarHeaders';
+import { GROUP_ENDS, headerRows } from '../calendarHeaders';
+import { parseWorkbook, type ParsedSheet } from '../importExcel';
 import { MyShifts, loadMe, saveMe } from './MyShifts';
+import { ImportDialog } from './ImportDialog';
 
 const HEAD_ROWS = headerRows();
 const gend = (col: number) => (GROUP_ENDS.has(col) ? ' gend' : '');
+const FREE_KEY = 'medtools:calFreeOpen';
+const FASCIA_NAME = { M: 'mattina', P: 'pomeriggio', N: 'notte' } as const;
 /** Voce del menu per scrivere un nome a mano. */
 const OTHER = '__altro__';
 /** Porta in vista la prima cella (o il giorno) di un avviso e fa lampeggiare tutte quelle coinvolte. */
@@ -74,6 +78,15 @@ const norm = (s: string) =>
 
 export function CalendarView({ data, setData, month, requireAdmin, metaOf, user }: ViewProps) {
   const [busy, setBusy] = useState(false);
+  /** Colonna dei disponibili chiusa (solo i numeri per anno) o aperta (tutti i nomi). Ricordata nel browser. */
+  const [freeOpen, setFreeOpenState] = useState(() => localStorage.getItem(FREE_KEY) === '1');
+  const setFreeOpen = (on: boolean) => {
+    setFreeOpenState(on);
+    localStorage.setItem(FREE_KEY, on ? '1' : '0');
+  };
+  const freeClosed = !freeOpen;
+  const [importing, setImporting] = useState<{ file: string; parsed: ParsedSheet } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [me, setMeState] = useState(loadMe);
   const setMe = (id: string) => {
     setMeState(id);
@@ -273,6 +286,17 @@ Tutti potranno di nuovo modificare il calendario.`))
     }
   };
 
+  const pickImport = async (file: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!file) return;
+    if (!(await requireAdmin('Importare i turni da Excel è riservato a chi ha la password admin.'))) return;
+    try {
+      setImporting({ file: file.name, parsed: await parseWorkbook(file, month) });
+    } catch (e) {
+      alert(`Import non riuscito: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
   return (
     <section>
       <div className="toolbar">
@@ -313,7 +337,29 @@ Tutti potranno di nuovo modificare il calendario.`))
         <button onClick={() => exportAs('pdf')} disabled={!!exporting}>
           {exporting === 'pdf' ? 'Preparo il file…' : 'Esporta PDF'}
         </button>
+        <button
+          onClick={() => fileRef.current?.click()}
+          title={'Riporta nell\'app le modifiche fatte sul file di "Esporta Excel" (solo admin). Prima di applicare mostra cosa cambia.'}
+        >
+          Importa da Excel
+        </button>
+        <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(e) => pickImport(e.target.files?.[0])} />
       </div>
+
+      {importing && (
+        <ImportDialog
+          file={importing.file}
+          parsed={importing.parsed}
+          data={data}
+          setData={setData}
+          month={month}
+          cells={cells}
+          roster={roster}
+          demand={demand}
+          locked={locked}
+          onClose={() => setImporting(null)}
+        />
+      )}
 
       {locked && (
         <p className="banner">
@@ -412,13 +458,13 @@ Tutti potranno di nuovo modificare il calendario.`))
         )}
       </div>
 
-      <div className="table-wrap">
-        <table className="cal">
+      <div className="table-wrap cal-wrap">
+        <table className="cal compact">
           <thead>
             {HEAD_ROWS.map((row, r) => (
               <tr key={r}>
                 {r === 0 && (
-                  <th rowSpan={HEADER_DEPTH} className="sticky">
+                  <th rowSpan={HEAD_ROWS.length} className="sticky">
                     Giorno
                   </th>
                 )}
@@ -428,8 +474,21 @@ Tutti potranno di nuovo modificare il calendario.`))
                   </th>
                 ))}
                 {r === 0 && (
-                  <th rowSpan={HEADER_DEPTH} className="free-head">
-                    Disponibili (non in turno)
+                  <th rowSpan={HEAD_ROWS.length} className={`free-head${freeClosed ? ' closed' : ''}`}>
+                    <button
+                      className="free-toggle"
+                      onClick={() => setFreeOpen(!freeOpen)}
+                      title={freeClosed ? 'Mostra i nomi di chi è libero' : 'Mostra solo quanti sono liberi per anno'}
+                    >
+                      {freeClosed ? (
+                        <>
+                          Liberi ▸<br />
+                          <small>V · IV · III</small>
+                        </>
+                      ) : (
+                        <>◂ Disponibili (non in turno): le lettere indicano le sole fasce libere</>
+                      )}
+                    </button>
                   </th>
                 )}
               </tr>
@@ -515,7 +574,19 @@ Tutti potranno di nuovo modificare il calendario.`))
                       !cell?.who || (cell.who === RUOTA && ruotaCanCover(col.slot, date)) || groups.some((g) => g.opts.some((x) => x.person.id === cell.who));
                     return (
                       <Fragment key={k}>
-                        <td id={`cell-${k}`} className={cls} title={title}>
+                        <td id={`cell-${k}`} className={cls + (secondNight && cell?.who === RUOTA ? ' has-input' : '')} title={title}>
+                          {!(secondNight && cell?.who === RUOTA) && (
+                            <span className="cell-label">
+                              {!cell?.who
+                                ? ''
+                                : cell.who === RUOTA
+                                  ? 'Ruota comune'
+                                  : cell.who.startsWith(EXTERNAL)
+                                    ? cell.who.slice(EXTERNAL.length)
+                                    : (names.get(cell.who) ?? '?')}
+                            </span>
+                          )}
+                          {secondNight && cell?.who === RUOTA && <span className="cell-caret">▾</span>}
                           <select
                             disabled={locked}
                             value={cell?.who ?? ''}
@@ -593,7 +664,7 @@ Tutti potranno di nuovo modificare il calendario.`))
                               key={`${date}|${ruotaNames[date] ?? ''}`}
                               list="ruota-names"
                               defaultValue={ruotaNames[date] ?? ''}
-                              placeholder="nome…"
+                              placeholder="Ruota comune"
                               title="Nome di chi copre la ruota comune"
                               onBlur={(e) => e.target.value.trim() !== (ruotaNames[date] ?? '') && setRuotaName(date, e.target.value)}
                               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -603,18 +674,44 @@ Tutti potranno di nuovo modificare il calendario.`))
                       </Fragment>
                     );
                   })}
+                  {freeClosed ? (
+                    <td
+                      className="free closed"
+                      onClick={() => setFreeOpen(true)}
+                      title={
+                        'Liberi (non in turno), clic per vedere i nomi:\n' +
+                        ([5, 4, 3] as const)
+                          .map((y) => {
+                            const l = (freeByDay.get(date) ?? []).filter((x) => x.year === y);
+                            return `${YEAR_LABEL[y]} anno: ${l.map((x) => x.name + (x.fasce.length < 3 ? ` (${x.fasce.join('')})` : '')).join(', ') || 'nessuno'}`;
+                          })
+                          .join('\n')
+                      }
+                    >
+                      {([5, 4, 3] as const).map((y) => {
+                        const n = (freeByDay.get(date) ?? []).filter((x) => x.year === y).length;
+                        return (
+                          <span key={y} className={`free-count y${y}${n ? '' : ' zero'}`}>
+                            {n}
+                          </span>
+                        );
+                      })}
+                    </td>
+                  ) : (
                   <td className="free">
                     {(freeByDay.get(date) ?? []).map((x) => (
                       <span
                         key={x.id}
                         className={`free-chip y${x.year}`}
-                        title={`${x.name} · ${YEAR_LABEL[x.year]} anno · libero: ${x.fasce.map((f) => ({ M: 'mattina', P: 'pomeriggio', N: 'notte' })[f]).join(', ')}`}
+                        title={`${x.name} · ${YEAR_LABEL[x.year]} anno · libero: ${x.fasce.map((f) => FASCIA_NAME[f]).join(', ')}`}
                       >
-                        {x.name} <small>{x.fasce.length === 3 ? 'M P N' : x.fasce.join(' ')}</small>
+                        {x.name}{' '}
+                        {x.fasce.length < 3 && <small>{x.fasce.join('')}</small>}
                       </span>
                     ))}
                     {!(freeByDay.get(date) ?? []).length && <span className="muted">nessuno</span>}
                   </td>
+                  )}
                 </tr>
               );
             })}
@@ -627,8 +724,7 @@ Tutti potranno di nuovo modificare il calendario.`))
         </datalist>
       </div>
       <p className="hint">
-        L'ultima colonna mostra chi è libero quel giorno (attivo, non già in turno, non in smonto dopo la notte) e in quali fasce: M
-        mattina, P pomeriggio, N notte. Passa il mouse su una cella per vedere la regola e gli avvisi. Le celle modificate a mano restano quando rigeneri i suggerimenti.
+        Clicca una cella per cambiare chi copre il turno; passa il mouse su una cella per la regola e gli avvisi. L’ultima colonna dice quanti sono liberi per anno (V, IV, III; i nomi passando il mouse): clic sull’intestazione o su un numero per vedere tutti i nomi, colorati per anno; le lettere indicano le sole fasce libere (M mattina, P pomeriggio, N notte). Le celle modificate a mano restano quando rigeneri i suggerimenti.
       </p>
     </section>
   );
