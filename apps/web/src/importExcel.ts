@@ -1,5 +1,5 @@
 import type { Cell as XCell, Worksheet } from 'exceljs';
-import { COLUMNS, EXTERNAL, RUOTA, daysOfMonth, ruotaCanCover, keyOf, type Position, type Roster } from '@medtools/engine';
+import { COLUMNS, EXTERNAL, RUOTA, daysOfMonth, ruotaCanCover, keyOf, type Position, type Roster, type SlotCode } from '@medtools/engine';
 import type { AppData, Cell } from './store';
 import { HEADER_DEPTH, headerRows } from './calendarHeaders';
 import { calendarCell } from './exportExcel';
@@ -39,6 +39,18 @@ export function columnLabel(j: number): string {
   const p = LABELS[j].filter((l, i, a) => l && l !== a[i - 1]);
   const nth = EXPECTED.slice(0, j).filter((e) => e === EXPECTED[j]).length;
   return p.join(' · ') + (nth ? ` (${nth + 1}°)` : '');
+}
+
+/** Scritte che vogliono dire "nessuno": la cella è vuota. */
+const EMPTY_WORDS = new Set(['nessuno', 'nessuna', '-', '--', '—', '–', '/', 'x']);
+/** Nota "(dalle 12)": il turno lungo 12–18 scritto in un posto PS di giorno. */
+const DALLE_12 = /\(\s*dalle\s*(ore\s*)?12([.:]00)?\s*\)/i;
+const DAY_PS: SlotCode[] = ['PS_ALTI_M', 'PS_ALTI_P', 'PS_AUTO_M', 'PS_AUTO_P', 'PS_VERDI_M', 'PS_VERDI_P'];
+const LUNGO = COLUMNS.findIndex((c) => c.slot === 'PS_LUNGO');
+/** Testo di una cella senza note tra parentesi ("Carta (dalle 12)" → "Carta"); "nessuno" e simili → vuoto. */
+export function cleanText(t: string): string {
+  const s = t.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  return EMPTY_WORDS.has(norm(s)) ? '' : s;
 }
 
 const text = (c: XCell): string => {
@@ -129,7 +141,22 @@ export async function parseWorkbook(file: File, month: string): Promise<ParsedSh
       problems.push(`Riga ${r}: "${t}" ma il ${Number(date.slice(8))} è ${dayLabel(date).dow}. Uso il numero del giorno.`);
     if (values.has(date)) problems.push(`Il giorno ${Number(date.slice(8))} compare due volte: uso l'ultima riga.`);
     const row = new Map<number, string>();
-    for (const [c, j] of colOf) row.set(j, text(ws.getCell(r, c)));
+    for (const [c, j] of colOf) row.set(j, cleanText(text(ws.getCell(r, c))));
+    // "Nome (dalle 12)" in un posto PS di giorno = PS turno lungo (file di prima della colonna "Turno lungo").
+    for (const [c, j] of colOf) {
+      const raw = text(ws.getCell(r, c));
+      const { slot } = COLUMNS[j];
+      if (!DALLE_12.test(raw) || slot === 'PS_LUNGO' || !DAY_PS.includes(slot)) continue;
+      const name = row.get(j) ?? '';
+      const lungo = row.get(LUNGO);
+      if (lungo && norm(lungo) !== norm(name)) {
+        problems.push(`${dayLabel(date).dow} ${Number(date.slice(8))}: "${raw}" in ${columnLabel(j)} ma il turno lungo è già di ${lungo}: lascio com'è.`);
+        continue;
+      }
+      row.set(LUNGO, name);
+      row.set(j, '');
+      problems.push(`${dayLabel(date).dow} ${Number(date.slice(8))}: "${raw}" in ${columnLabel(j)} → PS turno lungo (12–18); ${columnLabel(j)} resta vuoto.`);
+    }
     values.set(date, row);
   }
   if (!values.size) throw new Error(`Nel file non trovo nessun giorno di ${monthLabel(month)}.`);
