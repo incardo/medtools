@@ -391,7 +391,7 @@ export function RulesView({ data, month }: ViewProps) {
         <b> password admin</b>, che serve anche per generare o togliere i suggerimenti del calendario.
       </p>
       <p className="hint">
-        Gli <b>esami</b> (scheda Parametri) rendono indisponibile un intero anno di corso per tutto il giorno o solo per la notte.
+        Gli <b>esami</b> (scheda Impostazioni) rendono indisponibile un intero anno di corso per tutto il giorno o solo per la notte.
       </p>
 
       <h3>Come sceglie il motore</h3>

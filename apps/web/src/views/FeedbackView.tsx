@@ -21,7 +21,7 @@ function saveName(name: string) {
   }
 }
 
-const AREAS = ['Generale', 'Calendario', 'Disponibilità', 'Persone', 'Panoramica', 'Regole', 'Parametri', 'Export Excel/PDF', 'Accesso'];
+const AREAS = ['Generale', 'Calendario', 'Disponibilità', 'Persone', 'Panoramica', 'Regole', 'Impostazioni', 'Export Excel/PDF', 'Accesso'];
 const KIND_LABEL: Record<FeedbackKind, string> = { bug: '🐞 Errore', idea: '💡 Suggerimento' };
 const STATUS_LABEL: Record<FeedbackStatus, string> = { open: 'Aperta', done: '✓ Fatta', wontfix: 'Non si fa' };
 

@@ -4,19 +4,10 @@ import { YEAR_LABEL, academicYearFor, paramsFor } from '../store';
 import { monthLabel, shortDate, type ViewProps } from '../format';
 import { HistoryPanel } from './HistoryPanel';
 
-export function ParamsView({ data, setData, month, onRestored }: ViewProps & { onRestored: () => Promise<void> }) {
+export function SettingsView({ data, setData, month, onRestored }: ViewProps & { onRestored: () => Promise<void> }) {
   const ay = academicYearFor(data, month);
   const params = paramsFor(data, month);
   const [exam, setExam] = useState<ExamDay>({ date: `${month}-01`, years: [5], nightOnly: false });
-
-  const allGenerations = Object.entries(data.generations ?? {})
-    .map(([k, g]) => ({ ...g, month: k.slice(0, 7) }))
-    .sort((a, b) => b.at - a.at);
-  const generations = allGenerations.filter((g) => g.month === month);
-  /** Le più recenti negli altri mesi, così si vede cosa è stato generato di recente anche altrove. */
-  const otherGenerations = allGenerations.filter((g) => g.month !== month).slice(0, 8);
-  const when = (at: number) =>
-    new Date(at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const setParams = (patch: Partial<MonthParams>) =>
     setData((d) => ({ ...d, monthParams: { ...d.monthParams, [month]: { ...paramsFor(d, month), ...patch } } }));
@@ -24,7 +15,7 @@ export function ParamsView({ data, setData, month, onRestored }: ViewProps & { o
   return (
     <section>
       <div className="toolbar">
-        <h2>Parametri</h2>
+        <h2>Impostazioni</h2>
       </div>
 
       <h3>Anno {ay.id}</h3>
@@ -50,7 +41,7 @@ export function ParamsView({ data, setData, month, onRestored }: ViewProps & { o
         </label>
       </div>
 
-      <h3>{monthLabel(month)}</h3>
+      <h3>Parametri di {monthLabel(month)}</h3>
 
       <h4>Esami e assenze collettive</h4>
       {params.exams.length === 0 && <p className="muted">Nessuno.</p>}
@@ -95,32 +86,7 @@ export function ParamsView({ data, setData, month, onRestored }: ViewProps & { o
       </div>
       <p className="hint">Esempio: esame del V anno il 5 → "tutto il giorno" il 5 e "solo la notte" il 4.</p>
 
-      <h4>Turni generati</h4>
-      {generations.length === 0 ? (
-        <p className="muted">Nessuno ha ancora generato i turni di {monthLabel(month)}.</p>
-      ) : (
-        <ul className="exams">
-          {generations.map((g) => (
-            <li key={g.at}>
-              {when(g.at)} · <b>{g.name}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-      {otherGenerations.length > 0 && (
-        <>
-          <p className="hint">Ultime generazioni negli altri mesi:</p>
-          <ul className="exams">
-            {otherGenerations.map((g) => (
-              <li key={`${g.month}|${g.at}`}>
-                <b>{monthLabel(g.month)}</b> · {when(g.at)} · {g.name}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <HistoryPanel onRestored={onRestored} />
+      <HistoryPanel data={data} onRestored={onRestored} />
     </section>
   );
 }

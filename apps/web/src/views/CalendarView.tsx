@@ -251,9 +251,9 @@ Tutti potranno di nuovo modificare il calendario.`))
       ? `Rigenerare i suggerimenti di ${monthLabel(month)}?\n\nI ${suggested} turni suggeriti ora verranno sostituiti; le modifiche manuali restano.`
       : `Generare i suggerimenti per ${monthLabel(month)}?\n\nLe modifiche manuali restano.`;
     if (!confirm(msg)) return;
-    // Nome di chi genera, mostrato nella scheda Parametri: di default quello del login.
+    // Nome di chi genera, mostrato nella cronologia (scheda Impostazioni): di default quello del login.
     const name = prompt(
-      'Il tuo nome (comparirà nella scheda Parametri come autore dei turni generati):',
+      'Il tuo nome (comparirà nella cronologia delle modifiche, scheda Impostazioni):',
       user || loginName() || names.get(me) || '',
     )?.trim();
     if (!name) return;

@@ -7,7 +7,7 @@ import { CalendarView } from './views/CalendarView';
 import { AvailabilityView } from './views/AvailabilityView';
 import { PeopleView } from './views/PeopleView';
 import { OverviewView } from './views/OverviewView';
-import { ParamsView } from './views/ParamsView';
+import { SettingsView } from './views/SettingsView';
 import { RulesView } from './views/RulesView';
 import { FeedbackView } from './views/FeedbackView';
 import { defaultMonth, monthLabel } from './format';
@@ -19,7 +19,7 @@ const TABS = [
   ['persone', 'Persone', PeopleIcon],
   ['panoramica', 'Panoramica', OverviewIcon],
   ['regole', 'Regole', RulesIcon],
-  ['parametri', 'Parametri', ParamsIcon],
+  ['impostazioni', 'Impostazioni', ParamsIcon],
   ['segnalazioni', 'Segnalazioni', FeedbackIcon],
 ] as const;
 
@@ -111,7 +111,7 @@ export function App() {
           {tab === 'persone' && <PeopleView {...props} />}
           {tab === 'panoramica' && <OverviewView {...props} />}
           {tab === 'regole' && <RulesView {...props} />}
-          {tab === 'parametri' && <ParamsView {...props} onRestored={refresh} />}
+          {tab === 'impostazioni' && <SettingsView {...props} onRestored={refresh} />}
           {tab === 'segnalazioni' && <FeedbackView {...props} />}
         </main>
       )}

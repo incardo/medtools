@@ -1625,3 +1625,117 @@ button.link.danger-link {
   background: transparent;
   color: var(--err);
 }
+
+/* Cronologia modifiche (scheda Impostazioni) */
+.hist-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.history > li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+.history > li.open {
+  border-color: var(--accent);
+}
+.hist-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: var(--fs-md);
+}
+.hist-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.hist-actions button:not(.link) {
+  padding: 2px 8px;
+  font-size: var(--fs-sm);
+}
+.hist-lines {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  font-size: var(--fs-md);
+}
+.hist-lines li {
+  margin: 2px 0;
+}
+.hist-special {
+  font-weight: 600;
+  color: var(--muted);
+}
+.hist-detail {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+.hist-detail h4 {
+  margin: 10px 0 4px;
+}
+.hist-table {
+  max-height: 420px;
+}
+table.mini {
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+table.mini th,
+table.mini td {
+  border: 1px solid var(--border);
+  padding: 2px 5px;
+  white-space: nowrap;
+  text-align: left;
+}
+table.mini thead th {
+  position: sticky;
+  top: 0;
+  background: var(--weekend);
+  z-index: 1;
+}
+table.mini tbody th {
+  font-weight: 500;
+  background: var(--surface);
+}
+table.mini td.chg {
+  background: #e8f5ec;
+}
+table.mini td s,
+.hist-other s {
+  color: var(--err);
+  opacity: 0.8;
+}
+table.mini td.later,
+.later-mark {
+  outline: 2px dashed var(--warn);
+  outline-offset: -2px;
+}
+.later-mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  vertical-align: middle;
+}
+.hist-other {
+  padding-left: 18px;
+  font-size: var(--fs-md);
+}
+.hist-other li {
+  margin-bottom: 4px;
+}

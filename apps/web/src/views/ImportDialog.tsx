@@ -164,7 +164,7 @@ export function ImportDialog({
             l'import (nessuno potrà più rigenerarli o modificarli senza admin)
           </label>
         )}
-        <p className="hint">Dopo l'import controlla l'elenco di errori e avvisi. Per annullare: Parametri → Versioni precedenti → "Torna a prima".</p>
+        <p className="hint">Dopo l'import controlla l'elenco di errori e avvisi. Per annullare: Impostazioni → Cronologia modifiche → "Annulla solo questa".</p>
         <div className="modal-actions">
           <button onClick={onClose}>Annulla</button>
           <button className="primary" disabled={!changes.length} onClick={apply}>
