@@ -173,6 +173,11 @@ export interface Position {
   years: Year[];
   /** Se nessuno è disponibile, si scrive "Ruota comune" (solo notti lun–ven). */
   ruotaFallback: boolean;
+  /**
+   * Si riempie per ultimo, dopo tutti gli altri posti del mese, e solo con chi è libero quel giorno e il giorno dopo
+   * e non ha altre notti nella settimana; altrimenti ruota comune (secondo IV di notte mar/gio, gennaio–aprile 2027).
+   */
+  lastPass?: boolean;
   /** Il motore non lo compila (Bambi): solo manuale, non conta come scoperto. */
   manualOnly: boolean;
   label: string;

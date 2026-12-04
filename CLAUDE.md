@@ -101,7 +101,7 @@ Le regole seguono l'anno di corso, non i nomi (vedi sezione 3).
 ### IV anno **[detto]**
 
 - Ped Urg mattina **e** pomeriggio, **tutti i giorni**.
-- **Notte**: martedì e giovedì, nei weekend V + IV e IV + ruota comune del ciclo e nei super festivi (vedi "Notti"), scelto dal motore. **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche due venerdì ogni quattro, e il martedì e giovedì è il primo posto (con la ruota comune facoltativa). **[detto]** (01/12/2026) Non fa l'OBI del lunedì.
+- **Notte**: martedì e giovedì, nei weekend V + IV e IV + ruota comune del ciclo e nei super festivi (vedi "Notti"), scelto dal motore. **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche due venerdì ogni quattro, e il martedì e giovedì entrambi i posti (il secondo se c'è un IV libero, altrimenti ruota comune). **[detto]** (01/12/2026, 04/12/2026) Non fa l'OBI del lunedì.
 - PS **lunedì, mercoledì, venerdì**: mattina **verdi**, pomeriggio **alti**.
 - PS **martedì e giovedì**: mattina **alti**, pomeriggio **verdi**.
 - Nel weekend Ped Urg è coperto da **un solo specializzando** per mattina e pomeriggio insieme.
@@ -164,12 +164,12 @@ Weekend: il ciclo **V + IV → IV + RC → V + IV → V + RC** continua da un me
 | | Posto 1 | Posto 2 |
 |---|---|---|
 | Lun, Mer | V anno | ruota comune |
-| Mar, Gio | **IV anno** | **ruota comune facoltativa**: si scrive a mano se c'è, vuoto non è scoperto |
+| Mar, Gio | **IV anno** | **IV anno se libero, altrimenti ruota comune** **[detto]** (04/12/2026) |
 | Ven prima dei weekend 2 e 4 del ciclo (IV + RC, V + RC) | **IV anno** | ruota comune |
 | Ven prima dei weekend 1 e 3 del ciclo (V + IV) | V anno | ruota comune |
 | Weekend e super festivi | come sopra | come sopra |
 
-Il venerdì del IV alterna **sul ciclo dei weekend**, non sul mese **[detto]**: in genere 2 al mese, a volte 3 nei mesi con 5 venerdì. Quel weekend la domenica gli alti 12h vanno a un V anno qualsiasi, senza collegamento con la notte di venerdì **[detto]**. Il V anno perde le notti di martedì e giovedì. In codice: `NIGHTS_2027_FROM`, `NIGHTS_2027_TO`, `inNights2027`, `IV_FRIDAY_CYCLE`, `isIvFriday`; il posto facoltativo è `NightWho` `'R?'` → `manualOnly`.
+Il venerdì del IV alterna **sul ciclo dei weekend**, non sul mese **[detto]**: in genere 2 al mese, a volte 3 nei mesi con 5 venerdì. Quel weekend la domenica gli alti 12h vanno a un V anno qualsiasi, senza collegamento con la notte di venerdì **[detto]**. Il V anno perde le notti di martedì e giovedì. In codice: `NIGHTS_2027_FROM`, `NIGHTS_2027_TO`, `inNights2027`, `IV_FRIDAY_CYCLE`, `isIvFriday`; il secondo IV di mar/gio è `isIvSecondNight` → `Position.lastPass`: il motore lo riempie **per ultimo**, dopo gli altri posti (a metà dei tentativi dopo quelli del giorno, all'altra metà dopo quelli di tutto il mese), solo con un IV libero quel giorno e il giorno dopo, senza altre notti nella settimana e senza saltare uno smonto; altrimenti scrive "Ruota comune". Così non toglie IV anno alla Ped Urg o al PS. Tra i 200 tentativi preferisce quelli con più secondi IV (`COST.ivSecondNight`).
 
 Dopo l'uscita del V anno (28–31 ottobre) autonomo e notti del V anno passano a IV o III anno, come gli altri suoi posti. **[detto]** (10/10/2026)
 
@@ -193,7 +193,7 @@ III, IV e V anno sono persone con un nome. I vincoli valgono per loro:
 ### Ruota comune **[detto]**
 
 - Sono persone **a caso**, non gestite in anagrafica: nel tool resta l'etichetta generica **"Ruota comune"**, assegnabile a un turno al posto di un nome.
-- Ruota comune copre **solo notti in PS**: il secondo posto di lun, mer, ven e dei weekend IV + RC e V + RC del ciclo (vedi "Notti"). **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche il martedì e giovedì, ma facoltativa. **[detto]** (01/12/2026) Mai nei super festivi.
+- Ruota comune copre **solo notti in PS**: il secondo posto di lun, mer, ven e dei weekend IV + RC e V + RC del ciclo (vedi "Notti"). **[detto]** (10/10/2026) Da gennaio ad aprile 2027 anche il martedì e giovedì, quando non c'è un secondo IV anno libero. **[detto]** (04/12/2026) Mai nei super festivi.
 - Nel motore è anche il ripiego per le notti lun–ven quando nessuno dell'anno previsto è disponibile. **[assunzione]**
 - La ruota comune **non entra** nel bilanciamento né nella panoramica per medico. **[detto]**
 - Nel calendario, accanto a "Notte PS", c'è una colonna **"Ruota comune / IV"** (secondo posto di notte). Dove la regola prevede la ruota comune, il motore scrive "Ruota comune" e il nome si scrive a mano (testo libero); dove prevede un IV anno, lo sceglie il motore.
@@ -331,7 +331,7 @@ Cambiati il 10/10/2026: niente autonomo nel weekend; notti con ruota comune lun/
 
 Cambiato l'11/11/2026: festivi infrasettimanali con lo schema del sabato (vedi "Festivi").
 
-Cambiato l'01/12/2026, dal 1° gennaio al 30 aprile 2027: notti di martedì e giovedì IV + ruota comune facoltativa; venerdì notte al IV anno a settimane alterne sul ciclo dei weekend (vedi "Notti").
+Cambiato l'01/12/2026, dal 1° gennaio al 30 aprile 2027: notti di martedì e giovedì IV + IV (il secondo se libero, altrimenti ruota comune; 04/12/2026); venerdì notte al IV anno a settimane alterne sul ciclo dei weekend (vedi "Notti").
 
 Aperti: nessuno. Restano le assunzioni marcate **[assunzione]** nel documento (es. chi lavora un solo giorno del weekend non ha smonto; chi esce resta in archivio; entra un nuovo III anno a novembre).
 

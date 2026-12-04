@@ -44,10 +44,10 @@ const in2027 = (month: string) => month >= NIGHTS_2027_FROM.slice(0, 7) && month
 
 /** Chi copre un posto di notte, come chip. */
 function nightChip(w: NightWho) {
-  if (w === 'R' || w === 'R?')
+  if (w === 'R')
     return (
       <span key={w} className="chip ruota">
-        Ruota comune{w === 'R?' ? ' (facoltativa)' : ''}
+        Ruota comune
       </span>
     );
   return (
@@ -75,7 +75,6 @@ function notes(pos: Position): string[] {
     if (pos.slot === 'BAMBI') return ['a mano, solo interessati', 'fuori bilanciamento'];
     if (pos.slot === 'PS_LUNGO') return ['a mano, 12–18', 'conta nel totale'];
     if (OPTIONAL_WARDS.includes(pos.slot)) return ['a mano, tutto il giorno', 'fuori bilanciamento'];
-    if (pos.slot === 'PS_NOTTE') return ['facoltativa: a mano, se c\'è'];
     return ['a mano'];
   }
   const out: string[] = [];
@@ -88,7 +87,8 @@ function notes(pos: Position): string[] {
   else if (pos.slot === 'PS_NOTTE' && pos.prevDaySlot) out.push('chi ha fatto gli alti sab');
   else if (pos.prevDaySlot) out.push('scambio col sabato');
   if (pos.notPrevDay) out.push('≠ sabato');
-  if (pos.ruotaFallback && pos.years.length) out.push('se nessuno: ruota comune');
+  if (pos.lastPass) out.push('scelto per ultimo, se libero; altrimenti ruota comune');
+  else if (pos.ruotaFallback && pos.years.length) out.push('se nessuno: ruota comune');
   return out;
 }
 
@@ -214,8 +214,9 @@ export function RulesView({ data, month }: ViewProps) {
         </li>
         <li>
           <b>Notti in PS</b>, due posti. Di norma: lunedì, mercoledì e venerdì <b>V anno + ruota comune</b>; martedì e
-          giovedì <b>V + IV anno</b>. <b>Da gennaio ad aprile 2027</b> (meno V anno; da maggio di nuovo come prima): martedì e giovedì <b>un IV anno</b>, più la{' '}
-          <b>ruota comune se c'è</b> (posto facoltativo: si scrive a mano, vuoto non è scoperto); lunedì e mercoledì come prima; il{' '}
+          giovedì <b>V + IV anno</b>. <b>Da gennaio ad aprile 2027</b> (meno V anno; da maggio di nuovo come prima): martedì e giovedì <b>due IV anno</b>: il secondo il motore lo
+          sceglie <b>per ultimo</b>, dopo tutti gli altri posti del mese, solo tra i IV liberi quel giorno e il giorno dopo e senza altre notti
+          nella settimana; se non c'è nessuno (assenze, pochi IV) mette la <b>ruota comune</b>; lunedì e mercoledì come prima; il{' '}
           <b>venerdì</b> a settimane alterne: prima dei weekend 2 e 4 del ciclo (IV + ruota comune e V + ruota comune){' '}
           <b>IV anno + ruota comune</b>, negli altri V anno + ruota comune. Quando il venerdì è del IV, la domenica gli alti 12h vanno a un V
           anno qualsiasi (senza collegamento con la notte di venerdì).
@@ -326,7 +327,7 @@ export function RulesView({ data, month }: ViewProps) {
         })}
         <li>
           <span className="chip ruota">Ruota comune</span> solo notti in PS: nel secondo posto dove la regola la prevede (lun, mer, ven e i
-          weekend del ciclo con la ruota comune; da gennaio ad aprile 2027 anche mar e gio, facoltativa), oppure come ripiego dal lunedì al venerdì quando nessuno dell'anno previsto è disponibile. Mai nei super festivi. Non
+          weekend del ciclo con la ruota comune; da gennaio ad aprile 2027 anche mar e gio, quando non c'è un secondo IV anno libero), oppure come ripiego dal lunedì al venerdì quando nessuno dell'anno previsto è disponibile. Mai nei super festivi. Non
           entra nel bilanciamento né nella panoramica.
         </li>
       </ul>
@@ -474,6 +475,10 @@ export function RulesView({ data, month }: ViewProps) {
               <tr>
                 <td>{COST.hole}</td>
                 <td>per ogni posto scoperto</td>
+              </tr>
+              <tr>
+                <td>{COST.ivSecondNight}</td>
+                <td>per ogni notte di martedì o giovedì (gennaio–aprile 2027) con la ruota comune al posto del secondo IV anno</td>
               </tr>
               <tr>
                 <td>{COST.brokenLink}</td>

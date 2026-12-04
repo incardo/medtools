@@ -201,6 +201,8 @@ export const COST = {
   spreadFamily: 1,
   /** squilibrio in più per le notti */
   spreadNight: 10,
+  /** per ogni secondo posto di notte mar/gio (gennaio–aprile 2027) andato alla ruota comune invece che a un IV anno */
+  ivSecondNight: 40,
 } as const;
 
 function variance(xs: number[]): number {
@@ -209,7 +211,11 @@ function variance(xs: number[]): number {
   return xs.reduce((s, x) => s + (x - mean) ** 2, 0) / xs.length;
 }
 
-function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: () => number) {
+/**
+ * Un tentativo. `lastPassEarly`: i posti `lastPass` si riempiono a fine giornata (true) o a fine mese (false);
+ * i tentativi alternano i due modi e vince il costo più basso.
+ */
+function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: () => number, lastPassEarly = false) {
   const board = new Board();
   const lockedKeys = new Set<string>();
   for (const a of input.previous ?? []) board.add(a);
@@ -362,8 +368,24 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
     }
   }
 
+  // Posti da riempire per ultimi (secondo IV di notte mar/gio, gennaio–aprile 2027), dopo gli altri posti del giorno o del
+  // mese: solo a chi è libero quel giorno e il giorno dopo, non ha altre notti nella settimana e non salta uno smonto;
+  // altrimenti ruota comune.
+  let ivSecondRuota = 0;
+  const isLastPass = (pos: Position) => !!pos.lastPass && !pos.manualOnly && !isLocked(pos);
+  const fillLastPass = (pos: Position) => {
+    const people = roster.activeOn(pos.date).map((x) => x.person.id);
+    const cands = people.filter((p) => canTake(p, pos) && extraNights(p, pos) === 0 && !board.restDue(p, pos.date));
+    if (cands.length) {
+      assign(cands.reduce((a, b) => (score(a, pos) <= score(b, pos) ? a : b)), pos);
+    } else {
+      out.push({ date: pos.date, slot: pos.slot, idx: pos.idx, who: RUOTA, source: 'suggested' });
+      ivSecondRuota++;
+    }
+  };
+
   for (const day of demand) {
-    const open = day.filter((pos) => !pos.manualOnly && !isLocked(pos) && !planned.has(keyOf(pos)));
+    const open = day.filter((pos) => !pos.manualOnly && !pos.lastPass && !isLocked(pos) && !planned.has(keyOf(pos)));
     // Chi il giorno prima faceva il posto collegato (blocco Ped Urg, scambio del weekend).
     const linkedOf = (pos: Position, cands: string[]) => (pos.prevDaySlot ? cands.filter((p) => board.linked(p, pos)) : []);
     // Prima i posti che continuano un blocco del giorno prima, poi quelli con meno candidati
@@ -397,7 +419,9 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
         holes.push(pos);
       }
     }
+    if (lastPassEarly) for (const pos of day.filter(isLastPass)) fillLastPass(pos);
   }
+  if (!lastPassEarly) for (const pos of demand.flat().filter(isLastPass)) fillLastPass(pos);
 
   // Costo: buchi, smonti del weekend non rispettati, blocchi spezzati, squilibrio dentro ogni anno di corso.
   let restViolations = 0;
@@ -457,6 +481,7 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
       doubleNights * COST.weekNights +
       noWeekend * COST.noWeekend +
       brokenLinks * COST.brokenLink +
+      ivSecondRuota * COST.ivSecondNight +
       spread,
   };
 }
@@ -474,7 +499,7 @@ export function suggestMonth(input: EngineInput): EngineResult {
   const rng = mulberry32(input.seed ?? 12345);
   let best: EngineResult | null = null;
   for (let i = 0; i < (input.runs ?? RUNS); i++) {
-    const r = runOnce(input, roster, demand, rng);
+    const r = runOnce(input, roster, demand, rng, i % 2 === 0);
     if (!best || r.cost < best.cost) best = r;
   }
   return best!;

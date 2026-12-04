@@ -72,11 +72,8 @@ export function yearCanCover(year: Year, slot: SlotCode): boolean {
 export const SUPER_FESTIVI = ['12-24', '12-25', '12-26', '12-31', '01-01'];
 export const isSuperFestivo = (date: string) => SUPER_FESTIVI.includes(date.slice(5));
 
-/**
- * Chi copre un posto di notte: un anno di corso, la ruota comune ('R') o la ruota comune facoltativa ('R?':
- * il motore non lo riempie, si scrive a mano se c'è, e vuoto non è scoperto).
- */
-export type NightWho = Year | 'R' | 'R?';
+/** Chi copre un posto di notte: un anno di corso o la ruota comune ('R'). */
+export type NightWho = Year | 'R';
 
 /**
  * Notti del weekend: un ciclo di 4 weekend che continua senza ripartire a ogni mese. [posto 1, posto 2].
@@ -97,8 +94,9 @@ export const weekendCycle = (date: string) => {
 };
 
 /**
- * Dal 1° gennaio al 30 aprile 2027 (meno V anno): mar/gio notte IV + ruota comune facoltativa,
- * e il venerdì notte al IV anno a settimane alterne (vedi `IV_FRIDAY_CYCLE`). Da maggio si torna alle regole di prima.
+ * Dal 1° gennaio al 30 aprile 2027 (meno V anno): mar/gio notte due IV anno (il secondo solo se libero, altrimenti
+ * ruota comune: vedi `isIvSecondNight`), e il venerdì notte al IV anno a settimane alterne (vedi `IV_FRIDAY_CYCLE`).
+ * Da maggio si torna alle regole di prima.
  */
 export const NIGHTS_2027_FROM = '2027-01-01';
 export const NIGHTS_2027_TO = '2027-04-30';
@@ -114,15 +112,22 @@ export const isIvFriday = (date: string) =>
   inNights2027(date) && weekday(date) === 5 && IV_FRIDAY_CYCLE.includes(weekendCycle(addDays(date, 1)));
 
 /**
+ * Secondo posto di notte di martedì e giovedì (gennaio–aprile 2027): un IV anno se è libero, altrimenti la ruota comune.
+ * Il motore lo riempie per ultimo, così non toglie IV anno agli altri posti del mese.
+ */
+export const isIvSecondNight = (date: string) =>
+  inNights2027(date) && !isSuperFestivo(date) && [2, 4].includes(weekday(date));
+
+/**
  * I due posti di notte in PS: lun/mer/ven V + ruota comune, mar/gio V + IV, weekend secondo `NIGHT_CYCLE`, super festivi V + IV.
- * Gennaio–aprile 2027: mar/gio IV + ruota comune facoltativa; due venerdì ogni 4 settimane IV + ruota comune.
+ * Gennaio–aprile 2027: mar/gio IV + IV (il secondo se libero, altrimenti ruota comune); due venerdì ogni 4 settimane IV + ruota comune.
  */
 export function nightPlan(date: string): [NightWho, NightWho] {
   if (isSuperFestivo(date)) return [5, 4];
   if (isWeekend(date)) return NIGHT_CYCLE[weekendCycle(date)];
   const tueThu = weekday(date) % 2 === 0;
   if (inNights2027(date)) {
-    if (tueThu) return [4, 'R?'];
+    if (tueThu) return [4, 4];
     if (isIvFriday(date)) return [4, 'R'];
   }
   return tueThu ? [5, 4] : [5, 'R'];
@@ -180,7 +185,7 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
   const who = (y: Year): Year[] => (y === 5 ? V : [y]);
 
   const night = nightPlan(date);
-  const nightYears = (w: NightWho): Year[] => (w === 'R' || w === 'R?' ? [] : who(w));
+  const nightYears = (w: NightWho): Year[] => (w === 'R' ? [] : who(w));
   const vNight = (d: string) => v && nightPlan(d)[0] === 5;
 
   // Notti nella stessa posizione dell'elenco di sempre (l'ordine conta per i pareggi del motore).
@@ -196,8 +201,8 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
       // Il venerdì notte del IV anno (da gennaio 2027) non è collegato alla domenica.
       drafts.push({ slot: 'PS_NOTTE', idx: 0, years: nightYears(night[0]), ...(vNight(date) && wd === 5 && { blockAhead: [[], ['PS_ALTI_M', 'PS_ALTI_P']] }) });
     }
-    // Secondo posto. Ruota comune facoltativa (mar/gio da gennaio 2027): a mano, vuoto non è scoperto.
-    drafts.push({ slot: 'PS_NOTTE', idx: 1, years: nightYears(night[1]), ...(night[1] === 'R?' && { manualOnly: true }) });
+    // Secondo posto. Mar/gio gennaio–aprile 2027: un IV anno scelto per ultimo, solo se libero; altrimenti ruota comune.
+    drafts.push({ slot: 'PS_NOTTE', idx: 1, years: nightYears(night[1]), ...(isIvSecondNight(date) && { lastPass: true }) });
   };
 
   const festivo = isFestivoFeriale(date);

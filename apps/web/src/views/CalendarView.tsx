@@ -549,12 +549,10 @@ Tutti potranno di nuovo modificare il calendario.`))
                             ? 'PS turno lungo, 12–18: facoltativo, lun–ven, V o IV anno. Si compila a mano; conta nella Panoramica e nel totale'
                             : OPTIONAL_WARDS.includes(col.slot)
                             ? `${SLOT_INFO[col.slot].label}: facoltativo, V o IV anno, tutto il giorno. Si compila a mano, non entra nel bilanciamento`
-                            : secondNight
-                              ? 'Ruota comune facoltativa: se c\'è, scegli "Ruota comune" e scrivi il nome. Vuoto non è scoperto'
-                              : 'Posto facoltativo: si compila a mano con chi è disponibile'
+                            : 'Posto facoltativo: si compila a mano con chi è disponibile'
                           : ruotaPos
                             ? 'Regola: ruota comune (scrivi il nome). Uno specializzando messo qui conta come una notte'
-                            : `Regola: ${pos.years.map((y) => YEAR_LABEL[y]).join(' / ')} anno${pos.ruotaFallback ? ', altrimenti ruota comune' : ''}`,
+                            : `Regola: ${pos.years.map((y) => YEAR_LABEL[y]).join(' / ')} anno${pos.lastPass ? ' se libero (scelto per ultimo), altrimenti ruota comune' : pos.ruotaFallback ? ', altrimenti ruota comune' : ''}`,
                       ...ws.map((w) => w.message),
                       lastEdit(metaOf(`cell:${month}:${k}`), secondNight ? metaOf(`ruota:${date}`) : undefined),
                     ]
