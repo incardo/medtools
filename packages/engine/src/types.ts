@@ -87,10 +87,11 @@ export interface Person {
 }
 
 /** Tipologie di turno che una persona può coprire in un periodo (caselle della scheda Persone). */
-export type CoverGroup = 'PS' | 'NOTTE' | 'OBI' | 'PEDU' | 'AMB';
+export type CoverGroup = 'PS' | 'LUNGO' | 'NOTTE' | 'OBI' | 'PEDU' | 'AMB';
 
 export const COVER_GROUPS: { id: CoverGroup; label: string; title: string; families: Family[] }[] = [
-  { id: 'PS', label: 'PS giorno', title: 'PS di giorno: alti, verdi, autonomo e turno lungo (mattina, pomeriggio e 12h nel weekend)', families: ['PS_ALTI', 'PS_VERDI', 'PS_AUTO', 'PS_LUNGO'] },
+  { id: 'PS', label: 'PS giorno', title: 'PS di giorno: alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend)', families: ['PS_ALTI', 'PS_VERDI', 'PS_AUTO'] },
+  { id: 'LUNGO', label: 'Turno lungo', title: 'PS turno lungo (12–18, lun–ven, solo a mano)', families: ['PS_LUNGO'] },
   { id: 'NOTTE', label: 'Notte PS', title: 'Notti in PS (anche il secondo posto)', families: ['PS_NOTTE'] },
   { id: 'OBI', label: 'OBI', title: 'OBI mattina e pomeriggio, compreso il weekend di OBI', families: ['OBI'] },
   { id: 'PEDU', label: 'Ped Urg', title: 'Pediatria Urgenza, compreso il blocco del weekend', families: ['PEDU'] },

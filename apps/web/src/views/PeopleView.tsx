@@ -166,7 +166,7 @@ export function PeopleView({ data, setData, month }: ViewProps) {
               {list.length > 0 && (
                 <div className="comp-covers" title="Quante persone coprono ogni tipologia di turno (caselle «Turni che copre»)">
                   Coprono:{' '}
-                  {COVER_GROUPS.filter((g) => YEAR_COVER_GROUPS[y][g.id] === 'yes').map((g, k) => {
+                  {COVER_GROUPS.filter((g) => ['yes', 'manual'].includes(YEAR_COVER_GROUPS[y][g.id] ?? '')).map((g, k) => {
                     const c = list.filter((x) => roster.coversOn(x.person.id, compDate).includes(g.id)).length;
                     return (
                       <span key={g.id} className={c < list.length ? 'less' : ''}>
@@ -208,7 +208,9 @@ export function PeopleView({ data, setData, month }: ViewProps) {
             giorni di ottobre, quando il V anno è già uscito.
           </li>
           <li>
-            Le tipologie: <b>PS giorno</b> = alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend); <b>Notte PS</b> = tutte le
+            Le tipologie: <b>PS giorno</b> = alti, verdi e autonomo (mattina, pomeriggio e 12h nel weekend); <b>Turno lungo</b> = PS dalle
+            12 alle 18 (solo V e IV anno, si assegna solo a mano: togli la spunta a chi non vuole farlo, così nel Calendario compare un
+            avviso se lo si mette lì; non cambia il bilanciamento); <b>Notte PS</b> = tutte le
             notti, anche il secondo posto; <b>OBI</b>; <b>Ped Urg</b>, compreso il blocco del weekend; <b>Ambulatorio</b>. Bambi dipende
             solo dalla colonna «Bambi»; i reparti facoltativi si assegnano solo a mano.
           </li>
@@ -337,7 +339,10 @@ export function PeopleView({ data, setData, month }: ViewProps) {
                             checked={on}
                             title={
                               (on ? `Copre: ${g.title}` : `Non copre: ${g.title}`) +
-                              (rule === 'end' ? `. Per il ${YEAR_LABEL[y]} anno solo negli ultimi giorni di ottobre.` : '')
+                              (rule === 'end' ? `. Per il ${YEAR_LABEL[y]} anno solo negli ultimi giorni di ottobre.` : '') +
+                              (rule === 'manual'
+                                ? '. Si assegna solo a mano: senza spunta, nel Calendario compare un avviso e la persona non è proposta per primo nel menu.'
+                                : '')
                             }
                             onChange={(ev) => toggleCover(e, g.id, ev.target.checked)}
                           />

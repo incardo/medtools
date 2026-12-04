@@ -284,17 +284,21 @@ export function buildDemand(date: string, ctx: DemandContext): Position[] {
 
 /**
  * Tipologie di turno (caselle della scheda Persone) che le regole danno a ogni anno di corso, da una settimana tipo:
- * 'yes' di norma, 'end' solo dopo l'uscita del V anno (ultimi giorni di ottobre), assente = mai.
+ * 'yes' di norma, 'end' solo dopo l'uscita del V anno (ultimi giorni di ottobre), 'manual' solo a mano (turno lungo:
+ * la casella vale per gli avvisi, non per il bilanciamento), assente = mai.
  */
-export const YEAR_COVER_GROUPS: Record<Year, Partial<Record<CoverGroup, 'yes' | 'end'>>> = (() => {
-  const out: Record<Year, Partial<Record<CoverGroup, 'yes' | 'end'>>> = { 3: {}, 4: {}, 5: {} };
+export type CoverRule = 'yes' | 'end' | 'manual';
+export const YEAR_COVER_GROUPS: Record<Year, Partial<Record<CoverGroup, CoverRule>>> = (() => {
+  const out: Record<Year, Partial<Record<CoverGroup, CoverRule>>> = { 3: {}, 4: {}, 5: {} };
   for (const vPresent of [true, false]) {
     for (let i = 0; i < 7; i++) {
       for (const pos of buildDemand(addDays('2026-11-02', i), { vPresent })) {
-        if (pos.manualOnly) continue;
         const g = coverGroupOf(SLOT_INFO[pos.slot].family);
         if (!g) continue;
-        for (const y of pos.years) out[y][g] ??= vPresent ? 'yes' : 'end';
+        for (const y of pos.years) {
+          if (pos.manualOnly) out[y][g] ??= 'manual';
+          else if (!out[y][g] || out[y][g] === 'manual') out[y][g] = vPresent ? 'yes' : 'end';
+        }
       }
     }
   }

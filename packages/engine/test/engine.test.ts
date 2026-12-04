@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_COVERS,
   EXTERNAL,
+  YEAR_COVER_GROUPS,
   OPTIONAL_WARDS,
   OUTSIDE_BALANCE,
   RUOTA,
@@ -625,6 +627,20 @@ describe('motore', () => {
     const r = suggestMonth({ ...input, locked: [lungo] });
     expect(r.assignments.filter((a) => a.who === v && a.date === '2026-11-10')).toEqual([]);
     expect(countAssignments([lungo])[v].PS_LUNGO).toBe(1);
+  });
+
+  it('casella "Turno lungo" della scheda Persone: senza spunta avviso a mano, ma il bilanciamento non cambia', () => {
+    expect([YEAR_COVER_GROUPS[5].LUNGO, YEAR_COVER_GROUPS[4].LUNGO, YEAR_COVER_GROUPS[3].LUNGO]).toEqual(['manual', 'manual', undefined]);
+    expect(YEAR_COVER_GROUPS[5].PS).toBe('yes');
+    const v = input.enrollments.find((e) => e.year === 5)!.personId;
+    const enrollments = input.enrollments.map((e) => (e.personId === v ? { ...e, covers: ALL_COVERS.filter((g) => g !== 'LUNGO') } : e));
+    const inp = { ...input, enrollments };
+    const roster = makeRoster(inp);
+    expect(roster.restricted(v, '2026-11-10')).toBe(false);
+    expect(roster.excludedFrom(v, '2026-11-10', ['PS_LUNGO'])).toBe('non copre Turno lungo');
+    expect(roster.excludedFrom(v, '2026-11-10', ['PS_ALTI_M'])).toBeNull();
+    const ws = validate(inp, [{ date: '2026-11-10', slot: 'PS_LUNGO', idx: 0, who: v, source: 'manual' }]);
+    expect(ws.some((w) => w.personId === v && w.message.includes('non copre Turno lungo'))).toBe(true);
   });
 
   it('segnala assenze e doppi turni nelle modifiche manuali', () => {
