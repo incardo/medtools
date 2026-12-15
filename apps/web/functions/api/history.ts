@@ -1,8 +1,8 @@
 /**
  * Cronologia delle modifiche ai dati condivisi, ricostruita dalle scritture registrate (tabella kv_log).
  *
- * GET  /api/history?until=<ms>   → scritture dei WINDOW_DAYS giorni fino a `until` (default: adesso), raggruppate per
- *                                  istante e per "ambito" (mese del calendario, persona delle disponibilità, ...): quante,
+ * GET  /api/history?until=<ms>   → scritture dei WINDOW_DAYS giorni fino a `until` (default: adesso), riassunte (tabella
+ *                                  kv_sessions) per istante e "ambito" (mese del calendario, persona delle disponibilità, ...): quante,
  *                                  quali giorni, chi; `start`, l'inizio della finestra (da passare come `until` per la
  *                                  successiva), e `from`, il primo istante da cui la cronologia è completa. A finestre
  *                                  per non leggere ogni volta 90 giorni di righe (limite giornaliero di D1).
@@ -26,30 +26,23 @@ const WINDOW_DAYS = 14;
 const MAX_ROWS = 6000;
 const kindOf = (k: string) => k.slice(0, k.indexOf(':'));
 
+/** Inizio della cronologia: non cambia, si legge una volta per istanza (con l'indice kv_log_note è comunque una riga). */
+let startCache: number | undefined;
+
 /** Prima di questo istante la cronologia non c'era: i valori più vecchi non sono noti. */
 async function historyStart(env: Env): Promise<number> {
+  if (startCache !== undefined) return startCache;
   const { results } = await env.DB.prepare("SELECT MAX(t) AS t FROM kv_log WHERE note = 'base'").all<{ t: number | null }>();
-  return results[0]?.t ?? 0;
+  return (startCache = results[0]?.t ?? 0);
 }
 
 /**
- * Ambito e giorno di ogni chiave, calcolati in SQL per non scorrere migliaia di righe nella funzione:
- * cell:YYYY-MM:data|posto → mese + data; ruota:data → mese + data; absence:persona|data → persona + data;
- * enrollment:persona|... → persona; gen:YYYY-MM|ms → mese; fbvote:id|nome → id; il resto → la chiave senza tipo.
+ * Riassunto delle scritture per istante e ambito (tabella kv_sessions, scritta da writeOps): una riga per modifica,
+ * non una per cella, così aprire la cronologia legge poche righe (limite giornaliero di D1).
  */
 const LIST_SQL = `
-SELECT t, kind, scope, COUNT(*) AS n, SUM(v IS NULL) AS del, COALESCE(SUM(v LIKE '%"source":"suggested"%'), 0) AS sugg,
-       GROUP_CONCAT(DISTINCT d) AS dates, MAX(who) AS who, MAX(note) AS note,
-       CASE WHEN kind = 'gen' THEN GROUP_CONCAT(v, char(30)) END AS vals
-FROM (
-  SELECT t, v, who, note, kind,
-    CASE kind WHEN 'cell' THEN substr(rest, 1, 7) WHEN 'ruota' THEN substr(rest, 1, 7) WHEN 'gen' THEN substr(rest, 1, 7)
-      WHEN 'absence' THEN substr(rest, 1, instr(rest, '|') - 1) WHEN 'enrollment' THEN substr(rest, 1, instr(rest, '|') - 1)
-      WHEN 'fbvote' THEN substr(rest, 1, instr(rest, '|') - 1) ELSE rest END AS scope,
-    CASE kind WHEN 'cell' THEN substr(rest, 9, 10) WHEN 'ruota' THEN rest WHEN 'absence' THEN substr(rest, instr(rest, '|') + 1) END AS d
-  FROM (SELECT t, v, who, note, substr(k, 1, instr(k, ':') - 1) AS kind, substr(k, instr(k, ':') + 1) AS rest FROM kv_log WHERE t > ?1 AND t <= ?2)
-)
-GROUP BY t, kind, scope ORDER BY t DESC LIMIT ${MAX_ROWS}`;
+SELECT t, kind, scope, n, del, sugg, dates, who, note, vals
+FROM kv_sessions WHERE t > ?1 AND t <= ?2 ORDER BY t DESC LIMIT ${MAX_ROWS}`;
 
 /** Record scritti in una sessione: valore prima (ultima scrittura precedente), dopo (ultima della sessione) e attuale. */
 const DETAIL_SQL = `
@@ -119,20 +112,19 @@ export async function onRequestPost({ request, env, data }: Ctx) {
   if (typeof at !== 'number' || !Number.isFinite(at)) return json(400, { error: 'bad-at' });
   if (at < (await historyStart(env))) return json(400, { error: 'too-old', message: 'La cronologia non arriva così indietro.' });
 
-  // Valore di ogni record all'istante `at` (ultima scrittura con t <= at) e valore attuale.
-  const past = await env.DB.prepare(
-    'SELECT l.k, l.v FROM kv_log l JOIN (SELECT k, MAX(id) AS id FROM kv_log WHERE t <= ?1 GROUP BY k) m ON l.id = m.id',
+  // Solo i record scritti dopo `at`: il loro valore all'istante `at` (ultima scrittura con t <= at, NULL se nati dopo)
+  // e quello attuale. Gli altri sono già com'erano. Non scorre tutta la cronologia.
+  const { results } = await env.DB.prepare(
+    `WITH ch AS (SELECT DISTINCT k FROM kv_log WHERE t > ?1)
+     SELECT ch.k AS k,
+       (SELECT p.v FROM kv_log p WHERE p.k = ch.k AND p.t <= ?1 ORDER BY p.id DESC LIMIT 1) AS old,
+       (SELECT kv.v FROM kv WHERE kv.k = ch.k) AS now
+     FROM ch`,
   )
     .bind(at)
-    .all<{ k: string; v: string | null }>();
-  const current = await env.DB.prepare('SELECT k, v FROM kv').all<{ k: string; v: string | null }>();
-
-  const then = new Map(past.results.map((r) => [r.k, r.v]));
+    .all<{ k: string; old: string | null; now: string | null }>();
   const ops: { k: string; v: string | null }[] = [];
-  for (const { k, v } of current.results) {
-    const old = then.get(k) ?? null; // record nato dopo `at` → va cancellato
-    if (old !== v) ops.push({ k, v: old });
-  }
+  for (const { k, old, now } of results) if (old !== now) ops.push({ k, v: old });
 
   count(ops);
   if (!body.dryRun && ops.length) await writeOps(env, ops, Date.now(), `restore:${at}`, userOf(data));

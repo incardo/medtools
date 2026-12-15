@@ -104,7 +104,7 @@ async function feedbackAdminOnly(env: Env, ops: { k: string; v: string | null }[
   return null;
 }
 
-/** Scrive i record in kv e nella cronologia, a blocchi (D1 limita le istruzioni per batch). */
+/** Scrive i record in kv e nella cronologia, a blocchi (D1 limita le istruzioni per batch), più il riassunto per la lista. */
 export async function writeOps(env: Env, ops: { k: string; v: string | null }[], now: number, note: string | null, who: string | null) {
   const put = env.DB.prepare('INSERT INTO kv (k, v, t, by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (k) DO UPDATE SET v = excluded.v, t = excluded.t, by = excluded.by');
   const log = env.DB.prepare('INSERT INTO kv_log (k, v, t, note, who) VALUES (?1, ?2, ?3, ?4, ?5)');
@@ -112,4 +112,40 @@ export async function writeOps(env: Env, ops: { k: string; v: string | null }[],
     const chunk = ops.slice(i, i + 50);
     await env.DB.batch(chunk.flatMap((op) => [put.bind(op.k, op.v, now, who), log.bind(op.k, op.v, now, note, who)]));
   }
+  const sum = env.DB.prepare('INSERT INTO kv_sessions (t, kind, scope, n, del, sugg, dates, who, note, vals) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)');
+  const rows = summarize(ops).map((s) => sum.bind(now, s.kind, s.scope, s.n, s.del, s.sugg, s.dates, who, note, s.vals));
+  for (let i = 0; i < rows.length; i += 50) await env.DB.batch(rows.slice(i, i + 50));
+}
+
+/**
+ * Riassunto delle scritture per tipo e ambito, come lo mostra la cronologia (vedi history.ts e migrations/0004_sessions.sql):
+ * cell:YYYY-MM:data|posto → mese + data; ruota:data → mese + data; absence:persona|data → persona + data;
+ * enrollment:persona|... → persona; gen:YYYY-MM|ms → mese; fbvote:id|nome → id; il resto → la chiave senza tipo.
+ */
+export function summarize(ops: { k: string; v: string | null }[]) {
+  const groups = new Map<string, { kind: string; scope: string; n: number; del: number; sugg: number; d: Set<string>; v: string[] }>();
+  const before = (s: string, c: string) => (s.includes(c) ? s.slice(0, s.indexOf(c)) : '');
+  for (const { k, v } of ops) {
+    const kind = before(k, ':');
+    const rest = k.slice(k.indexOf(':') + 1);
+    const scope = ['cell', 'ruota', 'gen'].includes(kind) ? rest.slice(0, 7) : ['absence', 'enrollment', 'fbvote'].includes(kind) ? before(rest, '|') : rest;
+    const d = kind === 'cell' ? rest.slice(8, 18) : kind === 'ruota' ? rest : kind === 'absence' ? rest.slice(rest.indexOf('|') + 1) : null;
+    const key = `${kind}\u0000${scope}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { kind, scope, n: 0, del: 0, sugg: 0, d: new Set(), v: [] }));
+    g.n++;
+    if (v === null) g.del++;
+    else if (v.includes('"source":"suggested"')) g.sugg++;
+    if (d !== null) g.d.add(d);
+    if (kind === 'gen' && v !== null) g.v.push(v);
+  }
+  return [...groups.values()].map((g) => ({
+    kind: g.kind,
+    scope: g.scope,
+    n: g.n,
+    del: g.del,
+    sugg: g.sugg,
+    dates: g.d.size ? [...g.d].join(',') : null,
+    vals: g.kind === 'gen' && g.v.length ? g.v.join('\u001e') : null,
+  }));
 }
