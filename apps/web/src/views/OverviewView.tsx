@@ -125,7 +125,7 @@ export function OverviewView({ data, month }: ViewProps) {
         <b>Totale · Proporz.</b> = quanti turni avrebbe fatto la persona se fosse stata presente per tutto il periodo, allo stesso ritmo:
         turni × giorni del periodo ÷ giorni di presenza (es. 10 turni in 15 giorni su 30 = 20). Serve a confrontare chi c'è sempre con chi
         va via e poi rientra; per chi c'è sempre è uguale a Turni. Contano solo le date Dal/Al, <b>non ferie e indisponibilità</b>. Con pochi
-        giorni di presenza è solo indicativo. Anche il motore bilancia in proporzione ai giorni di presenza.
+        giorni nella colonna <b>Presenza</b> è solo indicativo: es. 5 turni in 6 giorni su 31 danno 25,8. Anche il motore bilancia in proporzione ai giorni di presenza.
       </p>
       <div className="legend">
         <span className="chip" style={{ background: 'rgba(46, 144, 250, 0.35)' }}>
@@ -149,8 +149,15 @@ export function OverviewView({ data, month }: ViewProps) {
                     <th rowSpan={HEAD_ROWS.length} title="Data di ingresso nell'anno di specializzazione">
                       Dal
                     </th>
-                    <th rowSpan={HEAD_ROWS.length} className="gend" title="Ultimo giorno di attività (vuoto = fino a fine anno)">
+                    <th rowSpan={HEAD_ROWS.length} title="Ultimo giorno di attività (vuoto = fino a fine anno)">
                       Al
+                    </th>
+                    <th
+                      rowSpan={HEAD_ROWS.length}
+                      className="gend"
+                      title="Giorni di presenza nel periodo mostrato, secondo le date Dal/Al (ferie e indisponibilità non li riducono)"
+                    >
+                      Presenza (giorni)
                     </th>
                   </>
                 )}
@@ -179,6 +186,7 @@ export function OverviewView({ data, month }: ViewProps) {
                     </span>
                   </th>
                   <td />
+                  <td />
                   <td className="gend" />
                   {SUMMARY_COLS.map((col, i) => {
                     const s = stats.get(col);
@@ -197,10 +205,14 @@ export function OverviewView({ data, month }: ViewProps) {
                         <div key={e.activeFrom}>{shortDate(e.activeFrom)}</div>
                       ))}
                     </td>
-                    <td className="period muted gend">
+                    <td className="period muted">
                       {(periods.get(p.id) ?? []).map((e) => (
                         <div key={e.activeFrom}>{e.activeTo ? shortDate(e.activeTo) : '–'}</div>
                       ))}
+                    </td>
+                    <td className="period gend">
+                      {sums[p.id]?.activeDays < sums[p.id]?.refDays ? <b>{sums[p.id].activeDays}</b> : sums[p.id]?.activeDays}
+                      <span className="muted"> / {sums[p.id]?.refDays}</span>
                     </td>
                     {SUMMARY_COLS.map((col, i) => {
                       const v = summaryValue(sums[p.id], col);
