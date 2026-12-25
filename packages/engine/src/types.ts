@@ -192,6 +192,12 @@ export type History = Record<string, Partial<Record<Family, number>>>;
  */
 export type ExtraHistory = Record<string, { weekend: number; blocks: number; obiWeekends?: number; festivi?: number }>;
 
+/**
+ * Turni accreditati per i giorni dei mesi precedenti in cui la persona non era attiva (media del suo anno di corso):
+ * si sommano a `history` ed `extraHistory` solo per il confronto. Vedi `presence.ts`.
+ */
+export type PresenceCredit = Record<string, Partial<Record<Family | 'weekend' | 'festivi' | 'blocks' | 'obiWeekends', number>>>;
+
 export interface EngineInput {
   month: string;
   people: Person[];
@@ -205,6 +211,8 @@ export interface EngineInput {
   history: History;
   /** Giorni di weekend e blocchi Ped Urg dei mesi precedenti dello stesso anno. */
   extraHistory?: ExtraHistory;
+  /** Accrediti dei mesi precedenti per chi non c'era sempre (`presenceCredit`). */
+  credit?: PresenceCredit;
   /** Assegnazioni degli ultimi giorni del mese prima (per smonti). */
   previous?: Assignment[];
   runs?: number;

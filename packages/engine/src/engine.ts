@@ -1,4 +1,5 @@
 import { addDays, countWeekends, daysOfMonth, isWeekend, weekStart, weekday, weekendKey } from './dates';
+import { monthCredit, type CreditKey, type MonthCredit } from './presence';
 import { Roster } from './roster';
 import { festivoWeekendPartners, isFestivoFeriale } from './holidays';
 import { SLOT_INFO, buildDemand, fasceOf, isPS, ruotaCanCover, yearCanCover } from './rules';
@@ -215,7 +216,7 @@ function variance(xs: number[]): number {
  * Un tentativo. `lastPassEarly`: i posti `lastPass` si riempiono a fine giornata (true) o a fine mese (false);
  * i tentativi alternano i due modi e vince il costo più basso.
  */
-function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: () => number, lastPassEarly = false) {
+function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: () => number, inMonth: MonthCredit, lastPassEarly = false) {
   const board = new Board();
   const lockedKeys = new Set<string>();
   for (const a of input.previous ?? []) board.add(a);
@@ -227,7 +228,11 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   const counts: Record<string, Record<Family, number>> = {};
   const countOf = (p: string) =>
     (counts[p] ??= { ...ZERO, ...input.history[p] });
-  const totalOf = (p: string) => BALANCED.reduce((s, f) => s + countOf(p)[f], 0);
+  // Chi non c'è sempre: accredito per i giorni di assenza dall'anagrafica, fino a `date` compreso (mai per ferie o indisponibilità).
+  const creditOf = (p: string, key: CreditKey, date: string) =>
+    (input.credit?.[p]?.[key] ?? 0) + (inMonth.get(p)?.[key]?.[Number(date.slice(8)) - 1] ?? 0);
+  const famOf = (p: string, f: Family, date: string) => countOf(p)[f] + creditOf(p, f, date);
+  const totalOf = (p: string, date: string) => BALANCED.reduce((s, f) => s + famOf(p, f, date), 0);
   // Chi nel mese copre tutte le tipologie, per anno di corso: il riferimento per chi ne copre solo alcune.
   const fullCover = new Map<Year, string[]>();
   for (const day of demand) {
@@ -240,24 +245,24 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   }
   // Media dei turni totali per anno di corso, tra chi copre tutte le tipologie (ricalcolata dopo ogni assegnazione).
   let version = 0;
-  const meanCache = new Map<Year, [number, number]>();
-  const meanTotal = (year: Year): number => {
+  const meanCache = new Map<Year, [number, number, string]>();
+  const meanTotal = (year: Year, date: string): number => {
     const c = meanCache.get(year);
-    if (c && c[0] === version) return c[1];
+    if (c && c[0] === version && c[2] === date) return c[1];
     const ids = fullCover.get(year) ?? [];
-    const m = ids.length ? ids.reduce((s, p) => s + totalOf(p), 0) / ids.length : 0;
-    meanCache.set(year, [version, m]);
+    const m = ids.length ? ids.reduce((s, p) => s + totalOf(p, date), 0) / ids.length : 0;
+    meanCache.set(year, [version, m, date]);
     return m;
   };
   const extra = input.extraHistory ?? {};
   const weekendDays = new Map<string, Set<string>>();
-  const weekendOf = (p: string) => (extra[p]?.weekend ?? 0) + (weekendDays.get(p)?.size ?? 0);
+  const weekendOf = (p: string, date: string) => creditOf(p, 'weekend', date) + (extra[p]?.weekend ?? 0) + (weekendDays.get(p)?.size ?? 0);
   const festivoDays = new Map<string, Set<string>>();
-  const festiviOf = (p: string) => (extra[p]?.festivi ?? 0) + (festivoDays.get(p)?.size ?? 0);
+  const festiviOf = (p: string, date: string) => creditOf(p, 'festivi', date) + (extra[p]?.festivi ?? 0) + (festivoDays.get(p)?.size ?? 0);
   const monthBlocks: Record<string, number> = {};
-  const blocksOf = (p: string) => (extra[p]?.blocks ?? 0) + (monthBlocks[p] ?? 0);
+  const blocksOf = (p: string, date: string) => creditOf(p, 'blocks', date) + (extra[p]?.blocks ?? 0) + (monthBlocks[p] ?? 0);
   const monthObi: Record<string, number> = {};
-  const obiWeekendsOf = (p: string) => (extra[p]?.obiWeekends ?? 0) + (monthObi[p] ?? 0);
+  const obiWeekendsOf = (p: string, date: string) => creditOf(p, 'obiWeekends', date) + (extra[p]?.obiWeekends ?? 0) + (monthObi[p] ?? 0);
   const bump = (p: string, slot: SlotCode, date: string) => {
     version++;
     countOf(p)[SLOT_INFO[slot].family]++;
@@ -312,11 +317,11 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
 
   const score = (p: string, pos: Position): number => {
     // Chi copre solo alcune tipologie (scheda Persone) non si confronta sul totale: vale la media degli altri del suo anno.
-    const total = roster.restricted(p, pos.date) ? meanTotal(roster.yearOf(p, pos.date)!) : totalOf(p);
-    let s = countOf(p)[SLOT_INFO[pos.slot].family] * WEIGHTS.family + total * WEIGHTS.total;
-    if (isWeekend(pos.date)) s += weekendOf(p) * WEIGHTS.weekend;
-    if (pos.slot === 'PS_NOTTE') s += countOf(p).PS_NOTTE * WEIGHTS.night;
-    if (isFestivoFeriale(pos.date)) s += festiviOf(p) * WEIGHTS.festivo;
+    const total = roster.restricted(p, pos.date) ? meanTotal(roster.yearOf(p, pos.date)!, pos.date) : totalOf(p, pos.date);
+    let s = famOf(p, SLOT_INFO[pos.slot].family, pos.date) * WEIGHTS.family + total * WEIGHTS.total;
+    if (isWeekend(pos.date)) s += weekendOf(p, pos.date) * WEIGHTS.weekend;
+    if (pos.slot === 'PS_NOTTE') s += famOf(p, 'PS_NOTTE', pos.date) * WEIGHTS.night;
+    if (isFestivoFeriale(pos.date)) s += festiviOf(p, pos.date) * WEIGHTS.festivo;
     if (board.restDue(p, pos.date)) s += WEIGHTS.weekendRest;
     // Festivo attaccato al weekend: persone diverse (solo turni di giorno).
     if (SLOT_INFO[pos.slot].fascia !== 'N' && board.festivoWeekendClash(p, pos.date)) s += WEIGHTS.festivoWeekend;
@@ -353,7 +358,7 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
     const cands = people.filter((p) => canTake(p, start));
     if (!cands.length) continue;
     const doneOf = start.slot === 'OBI_M' ? obiWeekendsOf : blocksOf;
-    const blockScore = (p: string) => doneOf(p) * WEIGHTS.blocks + score(p, start);
+    const blockScore = (p: string) => doneOf(p, start.date) * WEIGHTS.blocks + score(p, start);
     const who = cands.reduce((a, b) => (blockScore(a) <= blockScore(b) ? a : b));
     const chain = [start];
     start.blockAhead!.forEach(([slot], i) => {
@@ -463,15 +468,18 @@ function runOnce(input: EngineInput, roster: Roster, demand: Position[][], rng: 
   let spread = 0;
   const lastDay = demand[demand.length - 1][0].date;
   for (const year of [3, 4, 5]) {
-    const ids = roster.activeOn(lastDay).filter((x) => x.year === year).map((x) => x.person.id);
+    // Tutti quelli attivi almeno un giorno nel mese, anche se escono prima della fine: i giorni in cui non ci sono valgono come accredito.
+    const lastActive = new Map<string, string>();
+    for (const day of demand) for (const x of roster.activeOn(day[0].date)) if (x.year === year) lastActive.set(x.person.id, day[0].date);
+    const ids = [...lastActive.keys()];
     // Chi copre solo alcune tipologie si bilancia solo su quelle, non sul totale, sui weekend e sui festivi.
-    const full = ids.filter((p) => !roster.restricted(p, lastDay));
-    const covering = (f: Family) => ids.filter((p) => roster.coversOn(p, lastDay).includes(coverGroupOf(f)!));
-    spread += variance(full.map(totalOf)) * COST.spreadTotal;
-    spread += variance(full.map(weekendOf)) * COST.spreadWeekend;
-    spread += variance(full.map(festiviOf)) * COST.spreadFestivi;
-    for (const f of BALANCED) spread += variance(covering(f).map((p) => countOf(p)[f])) * COST.spreadFamily;
-    spread += variance(covering('PS_NOTTE').map((p) => countOf(p).PS_NOTTE)) * COST.spreadNight;
+    const full = ids.filter((p) => !roster.restricted(p, lastActive.get(p)!));
+    const covering = (f: Family) => ids.filter((p) => roster.coversOn(p, lastActive.get(p)!).includes(coverGroupOf(f)!));
+    spread += variance(full.map((p) => totalOf(p, lastDay))) * COST.spreadTotal;
+    spread += variance(full.map((p) => weekendOf(p, lastDay))) * COST.spreadWeekend;
+    spread += variance(full.map((p) => festiviOf(p, lastDay))) * COST.spreadFestivi;
+    for (const f of BALANCED) spread += variance(covering(f).map((p) => famOf(p, f, lastDay))) * COST.spreadFamily;
+    spread += variance(covering('PS_NOTTE').map((p) => famOf(p, 'PS_NOTTE', lastDay))) * COST.spreadNight;
   }
   return { assignments: out, holes, cost:
       holes.length * COST.hole +
@@ -496,10 +504,11 @@ export const RUNS = 200;
 export function suggestMonth(input: EngineInput): EngineResult {
   const roster = makeRoster(input);
   const demand = demandForMonth(input, roster);
+  const inMonth = monthCredit(roster, input.people, input.enrollments, input.academicYear, input.month, demand);
   const rng = mulberry32(input.seed ?? 12345);
   let best: EngineResult | null = null;
   for (let i = 0; i < (input.runs ?? RUNS); i++) {
-    const r = runOnce(input, roster, demand, rng, i % 2 === 0);
+    const r = runOnce(input, roster, demand, rng, inMonth, i % 2 === 0);
     if (!best || r.cost < best.cost) best = r;
   }
   return best!;

@@ -21,6 +21,7 @@ import {
   isWeekend,
   keyOf,
   makeRoster,
+  presenceCredit,
   monthsOfAcademicYear,
   nightPlan,
   ruotaCanCover,
@@ -806,5 +807,59 @@ describe('festivi', () => {
     expect(msgs).toContain('2026-12-09 Smonto dopo il festivo non rispettato');
     expect(msgs).toContain('2026-12-27 Lavora anche nel festivo attaccato al weekend');
     expect(msgs).toContain('2026-12-25 Lavora anche nel weekend attaccato al festivo');
+  });
+});
+
+describe('bilanciamento in proporzione ai giorni di presenza', () => {
+  const generate = (months: string[], windows: Record<string, { from: string; to?: string }[]>, absences: { personId: string; date: string; kind: 'F' }[] = []) => {
+    const enrollments = exampleInput().enrollments.flatMap((e) =>
+      windows[e.personId] ? windows[e.personId].map((w) => ({ ...e, activeFrom: w.from, activeTo: w.to })) : [e],
+    );
+    const byMonth: Record<string, Assignment[]> = {};
+    let holes = 0;
+    for (const month of months) {
+      const past = Object.values(byMonth).flat();
+      const input = exampleInput({ month, params: { month, exams: [] }, enrollments, absences, runs: 40 });
+      const r = suggestMonth({
+        ...input,
+        history: countAssignments(past),
+        extraHistory: countExtras(past),
+        credit: presenceCredit(makeRoster(input), input.people, enrollments, input.academicYear, byMonth),
+        previous: past.filter((a) => a.date >= addDays(`${month}-01`, -3)),
+      });
+      holes += r.holes.length;
+      byMonth[month] = r.assignments;
+    }
+    const total = (id: string, month: string, from = 1, to = 31) =>
+      byMonth[month].filter((a) => a.who === id && Number(a.date.slice(8)) >= from && Number(a.date.slice(8)) <= to).length;
+    const mean = (year: number, month: string, from = 1, to = 31) => {
+      const ids = [...YEARS].filter(([id, y]) => y === year && !windows[id]).map(([id]) => id);
+      return ids.reduce((s, id) => s + total(id, month, from, to), 0) / ids.length;
+    };
+    return { total, mean, holes };
+  };
+
+  it('chi entra a gennaio fa turni come gli altri, senza recuperare novembre e dicembre', () => {
+    const g = generate(['2026-11', '2026-12', '2027-01', '2027-02'], { alfa: [{ from: '2027-01-01' }], kilo: [{ from: '2027-01-01' }] });
+    for (const [id, year] of [['alfa', 5], ['kilo', 4]] as const) {
+      for (const m of ['2027-01', '2027-02']) {
+        expect(Math.abs(g.total(id, m) - g.mean(year, m))).toBeLessThanOrEqual(4);
+      }
+    }
+    expect(g.holes).toBe(0);
+  }, 60000);
+
+  it('chi esce a metà novembre e rientra a metà dicembre fa circa metà turni in quei mesi', () => {
+    const g = generate(['2026-11', '2026-12', '2027-01'], { alfa: [{ from: '2026-11-01', to: '2026-11-15' }, { from: '2026-12-16' }] });
+    for (const m of ['2026-11', '2026-12', '2027-01']) {
+      const expected = g.mean(5, m) * (m === '2027-01' ? 1 : 0.5);
+      expect(Math.abs(g.total('alfa', m) - expected)).toBeLessThanOrEqual(4);
+    }
+  }, 60000);
+
+  it('ferie e indisponibilità non danno accrediti', () => {
+    const input = exampleInput({ absences: daysOfMonth('2026-11').map((date) => ({ personId: 'alfa', date, kind: 'F' as const })) });
+    const { assignments } = suggestMonth({ ...input, runs: 2 });
+    expect(presenceCredit(makeRoster(input), input.people, input.enrollments, input.academicYear, { '2026-11': assignments })).toEqual({});
   });
 });

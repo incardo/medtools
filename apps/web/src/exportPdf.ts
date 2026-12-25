@@ -182,7 +182,7 @@ export async function exportPdf({ data, month, demand, cells, roster, headers }:
     { content: YEAR_LABEL[year], styles: { fillColor: [...COLOR[year]] as RGB } },
     ...SUMMARY_COLS.map((c, i): CellDef => {
       const v = summaryValue(sums[p.id], c);
-      return { content: String(v), styles: { textColor: v === 0 ? (COLOR.border as RGB) : 20, fontStyle: 2 + i === totalCol ? 'bold' : 'normal' } };
+      return { content: String(v).replace('.', ','), styles: { textColor: v === 0 ? (COLOR.border as RGB) : 20, fontStyle: 2 + i === totalCol ? 'bold' : 'normal' } };
     }),
   ]);
 

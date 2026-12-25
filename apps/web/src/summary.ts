@@ -1,5 +1,5 @@
-import { OUTSIDE_BALANCE, countWeekends, daysOfMonth, isFestivoFeriale, isPerson, isWeekend, type Position, type SlotCode, type Year } from '@medtools/engine';
-import { cellsToAssignments, type AppData } from './store';
+import { OUTSIDE_BALANCE, Roster, countWeekends, daysOfMonth, isFestivoFeriale, isPerson, isWeekend, type Position, type SlotCode, type Year } from '@medtools/engine';
+import { academicYearFor, cellsToAssignments, type AppData } from './store';
 import type { HeadNode } from './calendarHeaders';
 
 /**
@@ -26,7 +26,7 @@ export const SUMMARY_TURNS: { key: string; slots: SlotCode[] }[] = [
 export const WARD_KEYS = ['ORTO', 'RADIO', 'ANEST', 'CHIR'];
 
 /** Colonne dopo i turni, nell'ordine dell'intestazione. */
-export const SUMMARY_EXTRA = ['total', 'weekend', 'weekends', 'festivi', 'ferie', 'indisp', 'parziali'] as const;
+export const SUMMARY_EXTRA = ['total', 'scaled', 'weekend', 'weekends', 'festivi', 'ferie', 'indisp', 'parziali'] as const;
 export type SummaryExtra = (typeof SUMMARY_EXTRA)[number];
 
 export const SUMMARY_HEADERS: HeadNode[] = [
@@ -36,7 +36,7 @@ export const SUMMARY_HEADERS: HeadNode[] = [
   { label: 'Bambi' },
   { label: 'Amb' },
   { label: 'Reparti', children: [{ label: 'Orto' }, { label: 'Radio' }, { label: 'Anest' }, { label: 'Chir' }] },
-  { label: 'Totale' },
+  { label: 'Totale', children: [{ label: 'Turni' }, { label: 'Proporz.' }] },
   { label: 'Sab/dom', children: [{ label: 'Giorni' }, { label: 'Weekend' }] },
   { label: 'Festivi (lun–ven)' },
   { label: 'Assenze (giorni)', children: [{ label: 'Ferie' }, { label: 'Indisp.' }, { label: 'Parziali' }] },
@@ -46,6 +46,12 @@ export interface PersonSummary {
   slots: Partial<Record<SlotCode, number>>;
   /** Turni del periodo, senza Bambi e reparti facoltativi (non entrano nel bilanciamento). */
   total: number;
+  /** Totale in proporzione: come se la persona fosse stata presente per tutto il periodo (`total` × `refDays` / `activeDays`). */
+  scaled: number;
+  /** Giorni del periodo in cui la persona è attiva (scheda Persone). Ferie e indisponibilità non li riducono. */
+  activeDays: number;
+  /** Giorni del periodo in cui il suo anno di corso è presente (il V anno si ferma alla sua ultima data). */
+  refDays: number;
   /** Giorni di sabato o domenica con almeno un turno (un 12h conta una volta). */
   weekend: number;
   /** Weekend distinti con almeno un turno: anche una sola giornata conta come weekend. */
@@ -63,7 +69,7 @@ const OUTSIDE_TOTAL: SlotCode[] = OUTSIDE_BALANCE;
 /** Conteggi per persona su uno o più mesi. La ruota comune e i nomi esterni non sono conteggiati. */
 export function summarize(data: AppData, months: string[]): Record<string, PersonSummary> {
   const out: Record<string, PersonSummary> = {};
-  const get = (id: string) => (out[id] ??= { slots: {}, total: 0, weekend: 0, weekends: 0, festivi: 0, ferie: 0, indisp: 0, parziali: 0 });
+  const get = (id: string) => (out[id] ??= { slots: {}, total: 0, scaled: 0, activeDays: 0, refDays: 0, weekend: 0, weekends: 0, festivi: 0, ferie: 0, indisp: 0, parziali: 0 });
   const weekendDays = new Map<string, Set<string>>();
   const festivoDays = new Map<string, Set<string>>();
   for (const m of months) {
@@ -91,12 +97,30 @@ export function summarize(data: AppData, months: string[]): Record<string, Perso
     get(id).weekends = countWeekends(days);
   }
   for (const [id, days] of festivoDays) get(id).festivi = days.size;
+  addPresence(data, months, get);
   return out;
+}
+
+/** Giorni di presenza e totale in proporzione. */
+function addPresence(data: AppData, months: string[], get: (id: string) => PersonSummary) {
+  if (!months.length) return;
+  const ay = academicYearFor(data, months[0]);
+  const roster = new Roster(data.people, data.enrollments, ay, [], []);
+  const days = months.flatMap(daysOfMonth);
+  const vDays = days.filter((d) => d <= ay.vLastDay).length;
+  for (const p of data.people) {
+    const active = days.filter((d) => roster.yearOf(p.id, d));
+    if (!active.length) continue;
+    const s = get(p.id);
+    s.activeDays = active.length;
+    s.refDays = roster.yearOf(p.id, active[0]) === 5 ? vDays : days.length;
+    s.scaled = Math.round((s.total * s.refDays * 10) / s.activeDays) / 10;
+  }
 }
 
 /** Nota sotto il riepilogo (Excel e PDF). */
 export const SUMMARY_NOTE =
-  'Turni del mese per tipo; mattina e pomeriggio insieme. Un turno da 12h conta come due. Sab/dom: Giorni = giorni di sabato o domenica lavorati (non weekend); Weekend = weekend distinti con almeno un turno. Festivi (lun–ven) = giorni festivi infrasettimanali lavorati; i festivi di sabato o domenica sono già in Sab/dom. Il totale esclude Bambi e i reparti facoltativi; la ruota comune non è conteggiata.';
+  'Turni del mese per tipo; mattina e pomeriggio insieme. Un turno da 12h conta come due. Sab/dom: Giorni = giorni di sabato o domenica lavorati (non weekend); Weekend = weekend distinti con almeno un turno. Festivi (lun–ven) = giorni festivi infrasettimanali lavorati; i festivi di sabato o domenica sono già in Sab/dom. Totale proporz. = totale riportato al mese intero per chi è presente solo in alcuni periodi. Il totale esclude Bambi e i reparti facoltativi; la ruota comune non è conteggiata.';
 
 export type SummaryCol = string;
 export const SUMMARY_COLS: SummaryCol[] = [...SUMMARY_TURNS.map((t) => t.key), ...SUMMARY_EXTRA];

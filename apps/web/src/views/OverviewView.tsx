@@ -9,7 +9,7 @@ const HEAD_ROWS = headerRows(SUMMARY_HEADERS);
 const ENDS = groupEnds(HEAD_ROWS);
 /** Colonne confrontate con la media del proprio anno di corso (le assenze no). */
 // Il turno lungo è facoltativo: si conta ma non si confronta con la media.
-const BALANCED: SummaryCol[] = [...SUMMARY_TURNS.map((t) => t.key).filter((k) => !WARD_KEYS.includes(k) && k !== 'PS_LUNGO'), 'total', 'weekend', 'festivi'];
+const BALANCED: SummaryCol[] = [...SUMMARY_TURNS.map((t) => t.key).filter((k) => !WARD_KEYS.includes(k) && k !== 'PS_LUNGO'), 'total', 'scaled', 'weekend', 'festivi'];
 
 type Mode = 'mese' | 'anno';
 
@@ -65,9 +65,16 @@ export function OverviewView({ data, month }: ViewProps) {
         // Media e scarto massimo per colonna, solo tra chi quel turno lo fa per regola.
         const stats = new Map<SummaryCol, { mean: number; maxDev: number }>();
         for (const col of BALANCED) {
-          const vs = people.filter((p) => pertinent(p, col)).map((p) => summaryValue(sums[p.id], col));
+          const who = people.filter((p) => pertinent(p, col));
+          const vs = who.map((p) => summaryValue(sums[p.id], col));
           if (!vs.length) continue;
-          const mean = vs.reduce((s, v) => s + v, 0) / vs.length;
+          let mean = vs.reduce((s, v) => s + v, 0) / vs.length;
+          if (col === 'scaled') {
+            // Media pesata sui giorni di presenza: chi c'è stato pochi giorni non la sposta.
+            const sum = (f: 'total' | 'activeDays' | 'refDays') => who.reduce((s, p) => s + (sums[p.id]?.[f] ?? 0), 0);
+            const active = sum('activeDays');
+            mean = active ? (sum('total') / active) * (sum('refDays') / who.length) : 0;
+          }
           stats.set(col, { mean, maxDev: Math.max(...vs.map((v) => Math.abs(v - mean))) });
         }
         return { year, people, pertinent, stats };
@@ -88,6 +95,11 @@ export function OverviewView({ data, month }: ViewProps) {
     return m;
   }, [data.enrollments, ay.id]);
 
+  const presence = (p: Person) => {
+    const s = sums[p.id];
+    return s ? `${s.total} turni in ${s.activeDays} giorni di presenza su ${s.refDays}. ` : '';
+  };
+
   const cls = (col: number, extra = '') =>`num${ENDS.has(col) ? ' gend' : ''}${extra}`;
 
   return (
@@ -107,7 +119,13 @@ export function OverviewView({ data, month }: ViewProps) {
         Turni per tipo; mattina e pomeriggio si contano insieme (in PS restano separati alti, verdi e notte). Un turno da 12h conta come due. <b>Sab/dom · Giorni</b> = giorni di sabato o
         domenica lavorati (un 12h conta una volta), non il numero di weekend. <b>Sab/dom · Weekend</b> = weekend distinti con almeno un
         turno (anche una sola giornata conta): per il V anno il tetto è {MAX_WEEKENDS[5]} al mese. <b>Festivi (lun–ven)</b> = giorni festivi infrasettimanali lavorati (un
-        12h conta una volta); i festivi che cadono di sabato o domenica sono già in Sab/dom e non si contano qui. Il totale esclude Bambi e i reparti facoltativi (fuori dal bilanciamento); la ruota comune non è conteggiata. Lo storico dell'anno si azzera a novembre.
+        12h conta una volta); i festivi che cadono di sabato o domenica sono già in Sab/dom e non si contano qui. Il totale esclude Bambi e i reparti facoltativi (fuori dal bilanciamento). La ruota comune non è conteggiata. Lo storico dell'anno si azzera a novembre.
+      </p>
+      <p className="hint">
+        <b>Totale · Proporz.</b> = quanti turni avrebbe fatto la persona se fosse stata presente per tutto il periodo, allo stesso ritmo:
+        turni × giorni del periodo ÷ giorni di presenza (es. 10 turni in 15 giorni su 30 = 20). Serve a confrontare chi c'è sempre con chi
+        va via e poi rientra; per chi c'è sempre è uguale a Turni. Contano solo le date Dal/Al, <b>non ferie e indisponibilità</b>. Con pochi
+        giorni di presenza è solo indicativo. Anche il motore bilancia in proporzione ai giorni di presenza.
       </p>
       <div className="legend">
         <span className="chip" style={{ background: 'rgba(46, 144, 250, 0.35)' }}>
@@ -141,6 +159,7 @@ export function OverviewView({ data, month }: ViewProps) {
                     key={h.col}
                     colSpan={h.colSpan}
                     rowSpan={h.rowSpan}
+                    title={h.label === 'Proporz.' ? 'Turni riportati al periodo intero, in base ai giorni di presenza (date Dal/Al)' : undefined}
                     className={(r < 2 ? 'group' : '') + (ENDS.has(h.col + h.colSpan - 1) ? ' gend' : '')}
                   >
                     {h.label}
@@ -196,9 +215,9 @@ export function OverviewView({ data, month }: ViewProps) {
                           key={col}
                           className={cls(i, col === 'total' ? ' strong' : '')}
                           style={bg ? { background: bg } : undefined}
-                          title={s ? `Media ${YEAR_LABEL[year]} anno: ${s.mean.toFixed(1).replace('.', ',')}` : undefined}
+                          title={s ? `${col === 'scaled' ? presence(p) : ''}Media ${YEAR_LABEL[year]} anno: ${s.mean.toFixed(1).replace('.', ',')}` : undefined}
                         >
-                          {v}
+                          {String(v).replace('.', ',')}
                         </td>
                       );
                     })}

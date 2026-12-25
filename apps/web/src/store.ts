@@ -1,10 +1,12 @@
 ﻿import {
+  Roster,
   SLOT_INFO,
   academicYearOf,
   addDays,
   countAssignments,
   countExtras,
   monthsOfAcademicYear,
+  presenceCredit,
   type AbsenceKind,
   type AcademicYear,
   type Assignment,
@@ -137,7 +139,8 @@ function prevMonth(month: string): string {
 export function engineInput(data: AppData, month: string): EngineInput {
   const ay = academicYearFor(data, month);
   const earlier = monthsOfAcademicYear(ay.id).filter((m) => m < month);
-  const historyAssignments = earlier.flatMap((m) => cellsToAssignments(data.assignments[m]));
+  const byMonth = Object.fromEntries(earlier.map((m) => [m, cellsToAssignments(data.assignments[m])]));
+  const historyAssignments = Object.values(byMonth).flat();
   const history = countAssignments(historyAssignments);
   const extraHistory = countExtras(historyAssignments);
   const firstDay = `${month}-01`;
@@ -155,6 +158,7 @@ export function engineInput(data: AppData, month: string): EngineInput {
     locked: cellsToAssignments(data.assignments[month]).filter((a) => a.source === 'manual'),
     history,
     extraHistory,
+    credit: presenceCredit(new Roster(data.people, data.enrollments, ay, [], []), data.people, data.enrollments, ay, byMonth),
     previous,
   };
 }

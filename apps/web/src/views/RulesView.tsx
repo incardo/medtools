@@ -520,8 +520,15 @@ export function RulesView({ data, month }: ViewProps) {
         </li>
         <li>
           <b>Storico.</b> I conteggi partono dai mesi precedenti dello stesso anno di specializzazione (da novembre) e si azzerano a novembre.
-          Chi entra a metà anno parte da zero, senza essere messo in pari. Un turno da 12h conta come due turni. Il totale esclude Bambi e i
+          Un turno da 12h conta come due turni. Il totale esclude Bambi e i
           reparti facoltativi; la ruota comune non è conteggiata.
+        </li>
+        <li>
+          <b>In proporzione ai giorni di presenza.</b> Chi entra a metà anno, o va via e poi rientra, non recupera i turni dei giorni in cui
+          non c'era: per quei giorni il motore gli accredita la media del suo anno di corso, e da lì riprende al ritmo degli altri. Chi c'è
+          metà mese fa circa metà turni. Vale per totale, tipi di turno, notti, weekend, festivi e blocchi. Contano solo le date{' '}
+          <b>Dal/Al della scheda Persone</b>: <b>ferie e indisponibilità non riducono i turni</b>. In Panoramica si vede nella colonna{' '}
+          <b>Totale · Proporz.</b>
         </li>
       </ol>
     </section>
